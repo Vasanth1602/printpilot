@@ -25,6 +25,21 @@ test("customer and shopkeeper share a complete order lifecycle", async ({
   };
 
   try {
+    await owner.goto("/#shopkeeper");
+    await click(owner, "Set up owner account");
+    const password = randomBytes(20).toString("hex");
+    for (const [field, value] of Object.entries({
+      "Your name": "Demo Owner",
+      Email: "owner@example.test",
+      Password: password,
+      "Confirm password": password,
+      "Shop setup code": process.env.SHOP_SETUP_CODE,
+    }))
+      await owner.getByLabel(field, { exact: true }).fill(value);
+    await click(owner, "Create owner account");
+    await expect(owner.getByText("Live updates on")).toBeVisible();
+    await expect(owner.getByLabel("Pending orders")).toHaveText("0");
+
     await page.goto("/");
     await click(page, "Try a sample PDF");
     await expect(page.locator("canvas")).toBeVisible();
@@ -40,19 +55,8 @@ test("customer and shopkeeper share a complete order lifecycle", async ({
     const number = await reference.innerText();
     await page.reload();
     await expect(reference).toHaveText(number);
+    await expect(page.getByText("Live updates on")).toBeVisible();
 
-    await owner.goto("/#shopkeeper");
-    await click(owner, "Set up owner account");
-    const password = randomBytes(20).toString("hex");
-    for (const [field, value] of Object.entries({
-      "Your name": "Demo Owner",
-      Email: "owner@example.test",
-      Password: password,
-      "Confirm password": password,
-      "Shop setup code": process.env.SHOP_SETUP_CODE,
-    }))
-      await owner.getByLabel(field, { exact: true }).fill(value);
-    await click(owner, "Create owner account");
     await expect(owner.getByLabel("Pending orders")).toHaveText("1");
     await screenshot(owner, "dashboard");
     const view = "View order " + number;
@@ -61,16 +65,15 @@ test("customer and shopkeeper share a complete order lifecycle", async ({
     await screenshot(owner, "review");
 
     await click(owner, "Approve order");
+    await expect(page.getByText("Approved by the shop")).toBeVisible();
     await expect(owner.locator(".order-table .state-APPROVED")).toBeVisible();
     await click(owner, view);
     await click(owner, "Mark ready");
     await expect(owner.locator(".order-table .state-READY")).toBeVisible();
-    await click(page, "Check status");
     await expect(page.getByText("Ready for collection")).toBeVisible();
     await click(owner, view);
     await click(owner, "Mark collected");
     await expect(owner.getByLabel("Collected value")).toHaveText("₹30");
-    await click(page, "Check status");
     await expect(page.getByText("Collected", { exact: true })).toBeVisible();
     await click(owner, "Sign out");
     await expect(owner.getByText("Signed out.")).toBeVisible();

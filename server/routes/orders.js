@@ -41,6 +41,8 @@ export function orderRoutes(upload, readSubmission) {
         file: req.file,
         tokenHash: res.locals.tokenHash,
       });
+      if (result.status === 201)
+        void req.app.locals.orderChanged?.({ shop: result.shop });
       res.status(result.status).json(result.body);
     } catch (error) {
       unavailable(res, error);

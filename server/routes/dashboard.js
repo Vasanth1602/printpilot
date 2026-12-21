@@ -150,6 +150,7 @@ router.patch(
       { returnDocument: "after", runValidators: true },
     ).lean();
     if (!updated) return conflict();
+    void req.app.locals.orderChanged?.(updated);
     res.json(ownerDetails(updated));
   },
 );

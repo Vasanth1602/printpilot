@@ -26,7 +26,7 @@ Open [PrintPilot](http://127.0.0.1:5173/) and verify that [database health](http
 1. On the [customer page](http://127.0.0.1:5173/), choose **Try a sample PDF**, **Double-sided** and three copies. Leave all five pages selected in black and white. Expect **15 printed sides, 9 sheets and ₹30**. Each copy starts on a fresh sheet.
 2. Select **Review quote** and **Place order**. Keep the receipt open. Anyone with its private link can view the order details. The order number alone grants no access.
 3. Open [Shopkeeper](http://127.0.0.1:5173/#shopkeeper) in another tab. On first use, select **Set up owner account**, enter the setup code and choose a password of at least 12 characters. Returning owners sign in with email and password.
-4. Find the order by reference or filename. Open it, check the pages and settings, then choose **Approve order**. For this sample, simulate printing with **Mark ready**. Select **Check status** on the receipt to see **Ready for collection**.
+4. Find the order by reference or filename. Open it, check the pages and settings, then choose **Approve order**. For this sample, simulate printing with **Mark ready**. The receipt should change to **Ready for collection** automatically.
 5. Select **Mark collected** to move the order into history. The collected value increases by ₹30. To exercise the rejection path, place a second sample order and reject it with a reason that the customer can read.
 
 ![Shopkeeper dashboard with a pending sample order](docs/screenshots/dashboard.png)
@@ -44,6 +44,7 @@ Open [PrintPilot](http://127.0.0.1:5173/) and verify that [database health](http
 | --- | --- |
 | [React and Vite](client/src) | PDF.js previews, print options, private receipt and shopkeeper dashboard |
 | [Shared rules](shared) | Page ranges, pricing, sheet counts and order states |
+| [Socket.IO](server/live.js) | Notify the signed-in shop and the matching private receipt when orders change. React fetches fresh data on connection and on each notification. |
 | [Node.js and Express](server) | Multipart uploads, PDF verification with pdf-lib, input validation, session checks and order APIs |
 | [MongoDB and Mongoose](server/models) | Shopkeeper accounts, order metadata, verified prices and status history |
 | [Private file storage](server/services/order-files.js) | PDF files outside the web root, with generated names and a 24-hour access window |
@@ -75,7 +76,8 @@ Tests use temporary databases on `127.0.0.1:27017` and separate PDF storage. Pla
 ## Limitations
 
 - This demo supports one shop and one owner. Keep it local and use sample documents. The Compose database binds to loopback without database authentication.
-- Dashboard and receipt updates require **Refresh** and **Check status**. Collected value tracks quoted amounts for picked-up jobs. The app does not process payments.
+- Live updates use WebSockets on a single server. If disconnected, use **Refresh** or **Check status**. See the [live update checks](docs/dashboard.md#live-updates).
+- Collected value tracks quoted amounts for picked-up jobs. The app does not process payments.
 - PDF access expires after 24 hours. Cleanup runs at startup and every ten minutes while the server and database are available. Order details remain available after file removal.
 - Approving an order does not dispatch a print job. The [Windows virtual printer check](tools/print-check/README.md) is a separate QZ Tray experiment. Physical duplexing and copy counts still require hardware verification.
 

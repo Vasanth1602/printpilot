@@ -67,11 +67,9 @@ export function publicOwner(owner) {
 
 // Signature verification checks the cookie. The database check also rejects
 // previously issued cookies after logout or a new login on another device.
-export async function requireShopkeeper(req, res, next) {
-  const unauthorized = () =>
-    res.status(401).json({ error: "Please sign in again." });
+export async function ownerSession(req) {
   const token = req.cookies?.[cookieName];
-  if (!token) return unauthorized();
+  if (!token || (process.env.JWT_SECRET?.trim().length ?? 0) < 32) return null;
 
   let claims;
   try {
@@ -81,7 +79,7 @@ export async function requireShopkeeper(req, res, next) {
       audience,
     });
   } catch {
-    return unauthorized();
+    return null;
   }
   if (
     typeof claims.sub !== "string" ||
@@ -90,7 +88,7 @@ export async function requireShopkeeper(req, res, next) {
     !claims.sid ||
     !claims.exp
   ) {
-    return unauthorized();
+    return null;
   }
 
   const { Shopkeeper } = await database();
@@ -98,8 +96,18 @@ export async function requireShopkeeper(req, res, next) {
     _id: claims.sub,
     sessionId: claims.sid,
   }).lean();
-  if (!owner) return unauthorized();
-  res.locals.owner = publicOwner(owner);
-  res.locals.sessionId = claims.sid;
+  if (!owner) return null;
+  return {
+    owner: publicOwner(owner),
+    sessionId: claims.sid,
+    expires: claims.exp,
+  };
+}
+
+export async function requireShopkeeper(req, res, next) {
+  const session = await ownerSession(req);
+  if (!session) return res.status(401).json({ error: "Please sign in again." });
+  res.locals.owner = session.owner;
+  res.locals.sessionId = session.sessionId;
   next();
 }

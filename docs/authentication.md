@@ -19,7 +19,7 @@ The setup script adds any missing authentication settings to the project's .env 
 2. Enter a name, email and a unique password of at least 12 characters. Passwords are limited to 72 UTF-8 bytes. Enter the local setup code.
 3. Select **Create owner account**. Registration signs you in. Check that the owner name, email and pending-order count appear.
 4. Refresh the page. The session should still work. In a private browser window, the same URL should show the sign-in form.
-5. Submit a sample customer order from a separate tab. Use **Refresh** on the owner page. The count should increase by one.
+5. Submit a sample customer order from a separate tab. With **Live updates on**, the count should increase by one automatically.
 6. Sign out and reload. Verify that the owner view cannot be reopened without signing in. Sign in again with email and password only. Verify that an incorrect password is refused.
 
 ## How the server decides who may see the shop

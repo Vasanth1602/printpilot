@@ -72,7 +72,7 @@ export async function placeOrder({ file, settings, pricing, tokenHash }) {
       settings,
       pricing,
     });
-    return { status: 201, body: receipt(order.toObject()) };
+    return { status: 201, shop: order.shop, body: receipt(order.toObject()) };
   } catch (error) {
     // Another request may have won the unique-index race. Check the committed
     // record before discarding anything if the database reply was interrupted.

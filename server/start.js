@@ -3,9 +3,11 @@ import { scheduleCleanup } from "./services/order-files.js";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { app } from "./app.js";
+import { attachLiveOrders } from "./live.js";
 
 const root = fileURLToPath(new URL("../client", import.meta.url));
 const server = createServer(app);
+attachLiveOrders(server, app);
 server.once("listening", scheduleCleanup);
 const port = Number(process.env.PORT || 5173);
 if (process.argv.includes("--production")) {

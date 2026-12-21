@@ -22,6 +22,7 @@ import { orderLabels, queues } from "../../../shared/order-status.js";
 import { rates } from "../../../shared/quote.js";
 import { money, shortDate, time } from "../format.js";
 import { ordersApi } from "./orders.js";
+import { useLiveOrders } from "../useLiveOrders.js";
 import OrderDetails, { Status } from "./OrderDetails.jsx";
 import "./dashboard.css";
 
@@ -192,6 +193,7 @@ export default function Dashboard({ owner, onSignedOut, logout }) {
   const [selected, setSelected] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const live = useLiveOrders(setRefresh);
   const [updatedAt, setUpdatedAt] = useState(null);
   const pages = Math.max(1, Math.ceil((result?.count ?? 0) / limit));
 
@@ -331,6 +333,12 @@ export default function Dashboard({ owner, onSignedOut, logout }) {
               {updatedAt &&
                 tab !== "settings" &&
                 " · Updated " + time(updatedAt)}
+              {tab !== "settings" && (
+                <>
+                  {" · "}
+                  <span>{live}</span>
+                </>
+              )}
             </p>
           </div>
           {tab !== "settings" && (
@@ -438,7 +446,7 @@ export default function Dashboard({ owner, onSignedOut, logout }) {
                   <p>
                     {tab === "history"
                       ? "Closed orders will appear here."
-                      : "New customer orders appear after you refresh."}
+                      : "New customer orders will appear here."}
                   </p>
                 )}
               </div>

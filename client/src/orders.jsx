@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { ArrowRight, Clock3, Printer, RefreshCw } from "lucide-react";
 import "./orders.css";
 import { money } from "./format.js";
+import { useLiveOrders } from "./useLiveOrders.js";
 import Shopkeeper from "./Shopkeeper.jsx";
 import { receiptLabels } from "../../shared/order-status.js";
 
@@ -79,6 +80,7 @@ function Receipt({ token }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
+  const live = useLiveOrders(setAttempt, token);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -116,12 +118,13 @@ function Receipt({ token }) {
           {error && <p role="alert">{error}</p>}
           {order && (
             <>
-              <div className="pending">
+              <div className="pending" aria-live="polite">
                 <Clock3 size={16} />
                 {receiptLabels[order.status] ?? order.status}
               </div>
               <h1>Order received</h1>
               <p className="reference">{order.orderNumber}</p>
+              <p>{live}</p>
               {order.status === "REJECTED" && order.rejectionReason && (
                 <p role="alert">
                   Reason from the shop: {order.rejectionReason}

@@ -19,9 +19,9 @@ Use a synthetic order for this exercise. Rejection and collection are final, so 
 
 1. Open the [customer page](http://127.0.0.1:5173/) in one tab. Select **Try a sample PDF**, enter custom pages **2,4**, choose black and white, double-sided and two copies. Expect four printed sides, two physical sheets and ₹8.
 2. Review the quote, place the order and keep the receipt tab open. Note the PP- reference. Do not share the private receipt URL.
-3. Open the [shopkeeper portal](http://127.0.0.1:5173/#shopkeeper) in another tab and sign in. Refresh the dashboard, search for the new reference and open the row.
+3. Open the [shopkeeper portal](http://127.0.0.1:5173/#shopkeeper) in another tab and sign in. Search for the new reference and open the row.
 4. The viewer should start at page 2. Use the next arrow to jump to page 4. The viewer shows the original PDF colours. The requested print mode is listed beside the preview.
-5. Choose **Approve order**. Use **Check status** on the customer receipt. Expect **Approved by the shop**. Approval saves a decision only. No QZ Tray command is sent.
+5. Choose **Approve order**. Expect **Approved by the shop** to appear automatically on the customer receipt. Approval saves a decision only. No QZ Tray command is sent.
 6. For this synthetic order, simulate printing by opening it again and selecting **Mark ready**. Check the receipt. It should say **Ready for collection**.
 7. Simulate pickup with **Mark collected**. The order should move from Orders to History. The collected order count should increase by one and the collected value by ₹8. Reopen the order to review the activity log.
 8. Place a second sample order. Select **Reject**, enter a customer-facing reason, then confirm. Verify that the receipt shows the reason after checking status. Rejections do not contribute to the collected value.
@@ -66,9 +66,17 @@ For the full regression suite, run `npm.cmd run check` from the project root. Fo
 
 Integration tests use a generated printpilot_dashboard_test_ database on the local MongoDB instance and a temporary folder. Focused browser tests use simulated responses. The full browser suite also exercises a real customer and owner workflow using an isolated server on port 5187, a temporary database and temporary PDF storage.
 
+## Live updates
+
+1. Leave the dashboard open with no filters and wait for **Live updates on**. Submit a sample PDF from a customer tab. Confirm the pending count increases without clicking **Refresh**.
+2. Place a second order in a separate tab. Reject only the first. Check that only its receipt displays the rejection reason and the second stays pending.
+3. Restart the development server with both tabs open. Check that the connection recovers and the views fetch current data. If WebSockets are blocked, use **Refresh** and **Check status**.
+
+Socket.IO connects at `/api/live` using the existing owner cookie or the receipt token in the handshake. The server chooses the subscription. A committed change sends an empty `order:changed` event. The browser reloads through the usual HTTP endpoints. Replaying an existing submission generates no new notification.
+
 ## Current limits
 
-- Use **Refresh** or reopen a dashboard view to load newly submitted orders.
+- A detail dialog keeps the version you opened. If another tab changes the order, close and reopen the dialog. The API rejects conflicting writes.
 - Mark an order ready manually when the physical printout is ready.
 - Document expiry remains tied to the original upload time. Metadata and the activity timeline remain after PDF cleanup.
 - The dashboard does not provide price editing, payments, bulk processing or branching shop roles.
