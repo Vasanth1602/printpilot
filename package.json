@@ -1,0 +1,31 @@
+{
+  "name": "printpilot",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node --test server/test/*.test.js",
+    "dev": "node server/start.js",
+    "build": "vite build client",
+    "start": "node server/start.js --production",
+    "test:browser": "playwright test",
+    "format": "prettier --write client/src server shared e2e playwright.config.js"
+  },
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "express": "^5.3.0",
+    "lucide-react": "^1.94.0",
+    "multer": "^2.5.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "prettier": "^3.10.3",
+    "supertest": "^7.3.2",
+    "vite": "^8.4.5"
+  }
+}

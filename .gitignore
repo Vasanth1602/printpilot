@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.key
+uploads/
+local-print-test/
+dist/
+coverage/
+*.log
