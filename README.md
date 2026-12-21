@@ -2,7 +2,7 @@
 
 PrintPilot is a MERN app for a local print shop. A customer sends a PDF, the pages to print and the copy settings together. The shopkeeper sees the same quote, previews the requested pages and records when the order is ready for pickup.
 
-**Current scope** includes ordering, shopkeeper review and collection tracking. Printing and payment are manual. You can try the entire order workflow without a printer.
+**Current scope** includes ordering, shopkeeper review, optional virtual printing and collection tracking. Payment is manual. You can try the entire order workflow without a physical printer.
 
 ![Customer quote for three double-sided copies of the five-page sample](docs/screenshots/quote.png)
 
@@ -79,7 +79,7 @@ Tests use temporary databases on `127.0.0.1:27017` and separate PDF storage. Pla
 - Live updates use WebSockets on a single server. If disconnected, use **Refresh** or **Check status**. See the [live update checks](docs/dashboard.md#live-updates).
 - Collected value tracks quoted amounts for picked-up jobs. The app does not process payments.
 - PDF access expires after 24 hours. Cleanup runs at startup and every ten minutes while the server and database are available. Order details remain available after file removal.
-- Approving an order does not dispatch a print job. The [Windows virtual printer check](tools/print-check/README.md) is a separate QZ Tray experiment. Physical duplexing and copy counts still require hardware verification.
+- [Virtual printing](docs/dashboard.md#virtual-printing) uses QZ Tray and Microsoft Print to PDF on Windows. Approval alone never starts printing. Physical duplexing and copy counts still require hardware verification.
 
 ## AI-assisted development
 

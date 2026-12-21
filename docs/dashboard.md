@@ -74,6 +74,18 @@ Integration tests use a generated printpilot_dashboard_test_ database on the loc
 
 Socket.IO connects at `/api/live` using the existing owner cookie or the receipt token in the handshake. The server chooses the subscription. A committed change sends an empty `order:changed` event. The browser reloads through the usual HTTP endpoints. Replaying an existing submission generates no new notification.
 
+## Virtual printing
+
+On Windows, start QZ Tray and ensure Microsoft Print to PDF is available. No printer connection is made until the owner clicks **Print to PDF**. The separate standalone test server is unnecessary.
+
+1. With Python and PyMuPDF installed, run `python tools/print-check/fixture.py create` from the repository root.
+2. Upload `local-print-test/input.pdf` as a customer. Select pages **2-4**, B&W, one copy and single-sided A4.
+3. Approve the order. Reopen it and click **Print to PDF** once. Review any QZ prompts for the local PrintPilot page. Allow only the expected job.
+4. In the Windows save dialog, choose a new file such as `local-print-test/step6.pdf`. Run `python tools/print-check/fixture.py local-print-test/step6.pdf` to check page markers, A4 size and grayscale patches.
+5. After checking the saved output, choose **Mark ready**. Verify the customer receipt updates.
+
+The adapter sends page selection, A4 size, colour mode, copies and duplex to QZ. Driver support varies. The PDF check cannot verify actual sheet handling or physical copies. A successful QZ submission does not confirm the file was saved. The app prevents a second submission in the same open dialog, but reopening the order or printing from another tab can send a duplicate. Check the queue before retrying.
+
 ## Current limits
 
 - A detail dialog keeps the version you opened. If another tab changes the order, close and reopen the dialog. The API rejects conflicting writes.

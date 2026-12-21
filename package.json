@@ -33,6 +33,7 @@
     "multer": "^2.5.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
+    "qz-tray": "^2.2.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "socket.io": "^4.8.1",

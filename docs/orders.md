@@ -73,7 +73,7 @@ The server derives the file's page count and price again when the order is place
 - MongoDB holds metadata, including the original display filename, print settings, price, timestamps and token digest. No public endpoint lists orders or serves the PDF.
 - PDF files use generated filenames in `%USERPROFILE%\.printpilot\uploads` by default. Keep any custom storage directory private and outside served folders.
 - PDFs expire 24 hours after submission. The server checks for expired orders at startup and every ten minutes. If the server or MongoDB is offline, deletion is delayed. The receipt and order metadata remain. Disk writes and database writes are separate operations, so a crash during submission can leave an unreferenced file.
-- Shopkeepers approve orders and record collection in the [dashboard](dashboard.md). Payment and printer dispatch happen outside the app.
+- Shopkeepers approve orders, optionally print to PDF and record collection in the [dashboard](dashboard.md). Payment happens outside the app.
 
 ## Troubleshooting
 

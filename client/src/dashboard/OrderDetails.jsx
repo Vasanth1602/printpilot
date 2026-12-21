@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, FileText, X } from "lucide-react";
 import { orderLabels, transitions } from "../../../shared/order-status.js";
 import { money, shortDate, time } from "../format.js";
 import { ordersApi } from "./orders.js";
+import { sendVirtualPrint } from "./print.js";
 import { closePdf, openPdf, PdfPage } from "../PdfPage.jsx";
 
 export function Status({ value }) {
@@ -103,7 +104,7 @@ const actions = {
   COLLECTED: "Mark collected",
 };
 
-function Details({ order, change, locked }) {
+function Details({ order, change, locked, print, printState }) {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const { document, settings, pricing, status } = order;
@@ -197,7 +198,23 @@ function Details({ order, change, locked }) {
             </p>
           )}
           {status === "APPROVED" && (
-            <p>Mark ready only after printing the document.</p>
+            <>
+              <div className="detail-actions">
+                <button
+                  disabled={locked || document.expired || printState === "sent"}
+                  onClick={print}
+                >
+                  {printState === "sending" ? "Sending…" : "Print to PDF"}
+                </button>
+              </div>
+              <p role="status">
+                {document.expired
+                  ? "The PDF has expired."
+                  : printState === "sent"
+                    ? "Sent to Microsoft Print to PDF. Save and verify the output before marking ready."
+                    : "QZ Tray uses Microsoft Print to PDF with the settings above. Mark ready only after checking the output."}
+              </p>
+            </>
           )}
           {status === "READY" && (
             <p>
@@ -245,6 +262,7 @@ export default function OrderDetails({
   const [order, setOrder] = useState(null);
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
+  const [printState, setPrintState] = useState("idle");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -263,6 +281,23 @@ export default function OrderDetails({
       element.close();
     };
   }, [reference, onExpired]);
+
+  async function print() {
+    if (busy || stale || printState !== "idle") return;
+    setBusy(true);
+    setError("");
+    setPrintState("sending");
+    try {
+      await sendVirtualPrint(reference);
+      setPrintState("sent");
+    } catch (err) {
+      if (err.status === 401) return onExpired();
+      setPrintState("idle");
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function change(status, reason) {
     if (busy || stale) return;
@@ -305,7 +340,13 @@ export default function OrderDetails({
       {order ? (
         <div className="order-split">
           <PdfPreview order={order} onExpired={onExpired} />
-          <Details order={order} change={change} locked={busy || stale} />
+          <Details
+            order={order}
+            change={change}
+            locked={busy || stale}
+            print={print}
+            printState={printState}
+          />
         </div>
       ) : (
         !error && <p className="dash-empty">Loading order…</p>
