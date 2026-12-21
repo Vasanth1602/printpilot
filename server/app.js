@@ -1,5 +1,6 @@
 import express from "express";
 import { orderRoutes } from "./routes/orders.js";
+import { readShop } from "./services/shop.js";
 import authRoutes from "./routes/auth.js";
 import dashboardRoutes from "./routes/dashboard.js";
 import multer from "multer";
@@ -41,6 +42,17 @@ app.use("/api", authRoutes);
 app.use("/api/shopkeeper", dashboardRoutes);
 app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
 
+app.get("/api/shop", async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    res.json(await readShop());
+  } catch {
+    res
+      .status(503)
+      .json({ error: "Shop pricing is unavailable. Check MongoDB and retry." });
+  }
+});
+
 // A synthetic document lets visitors try the entire quote flow without personal files.
 app.get("/api/sample.pdf", async (_req, res) => {
   const doc = await PDFDocument.create();
@@ -79,8 +91,16 @@ async function readSubmission(req) {
     throw new InputError("Print settings must be valid JSON.");
   }
   const total = await countPages(req.file);
-  return { settings, pricing: quote(total, settings) };
+  let shop;
+  try {
+    shop = await readShop();
+  } catch {
+    throw new PricingUnavailable();
+  }
+  return { settings, pricing: quote(total, settings, shop.rates) };
 }
+
+class PricingUnavailable extends Error {}
 
 app.use("/api", orderRoutes(upload.single("document"), readSubmission));
 
@@ -93,6 +113,10 @@ app.use("/api", (_req, res) =>
   res.status(404).json({ error: "No such endpoint." }),
 );
 app.use((err, _req, res, _next) => {
+  if (err instanceof PricingUnavailable)
+    return res
+      .status(503)
+      .json({ error: "Shop pricing is unavailable. Check MongoDB and retry." });
   if (err instanceof multer.MulterError) {
     const large = err.code === "LIMIT_FILE_SIZE";
     return res.status(large ? 413 : 400).json({

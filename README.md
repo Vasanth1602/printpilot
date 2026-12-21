@@ -21,7 +21,13 @@ In PowerShell, use `npm.cmd` if script execution is disabled. The setup command 
 
 Open [PrintPilot](http://127.0.0.1:5173/) and verify that [database health](http://127.0.0.1:5173/api/health/db) reports `connected`. For later runs, start MongoDB and run `npm run dev`. To serve the built frontend locally, run `npm run build` followed by `npm start` with the development server stopped.
 
+## Configure the shop and share a QR code
+
+Open **Shopkeeper → Settings** to edit the shop name and B&W and colour rates, or download a PNG customer QR code. The default local preview works only on the computer running PrintPilot. For a phone on the same trusted Wi-Fi, stop the dev server and run `npm run demo:phone`. See [phone demo and QR verification](docs/shop.md) before sharing. The demo uses HTTP and sample documents only.
+
 ## Try an order in two tabs
+
+The amounts below assume the default rates.
 
 1. On the [customer page](http://127.0.0.1:5173/), choose **Try a sample PDF**, **Double-sided** and three copies. Leave all five pages selected in black and white. Expect **15 printed sides, 9 sheets and ₹30**. Each copy starts on a fresh sheet.
 2. Select **Review quote** and **Place order**. Keep the receipt open. Anyone with its private link can view the order details. The order number alone grants no access.
@@ -49,7 +55,7 @@ Open [PrintPilot](http://127.0.0.1:5173/) and verify that [database health](http
 | [MongoDB and Mongoose](server/models) | Shopkeeper accounts, order metadata, verified prices and status history |
 | [Private file storage](server/services/order-files.js) | PDF files outside the web root, with generated names and a 24-hour access window |
 
-- **Pricing** uses integer paise. The demo charges ₹2 per black-and-white side and ₹5 per colour side. It supports A4, 1–20 copies and unencrypted PDFs up to 20 MB and 200 pages. Overlapping page ranges count once.
+- **Pricing** uses integer paise. The default rates are ₹2 per black-and-white side and ₹5 per colour side. It supports A4, 1–20 copies and unencrypted PDFs up to 20 MB and 200 pages. Overlapping page ranges count once.
 - **Submission** checks the document and recalculates the quote on the server. Only placing an order saves the file. Retrying from the same review dialog reuses the order token to prevent duplicate orders.
 - **Access** uses a one-time owner registration flow, bcrypt password hashes and a signed session in an HttpOnly cookie. The server scopes dashboard queries to the signed-in shop. Each status update checks the previous state in MongoDB to catch conflicting actions from two tabs.
 
@@ -69,7 +75,7 @@ This runs formatting checks, unit and HTTP tests, MongoDB integration tests, the
 | --- | --- |
 | `npm test` | Page selection, duplex pricing and quote validation |
 | `npm run test:integration` | Order persistence, duplicate submissions, expiry, owner access, session revocation and conflicting updates |
-| `npm run test:browser` | Desktop and mobile interactions, retries, and a [two-browser workflow](e2e/workflow.spec.js) using the real API from submission through collection |
+| `npm run test:browser` | Desktop and mobile interactions, QR download, grayscale PDF inspection with a simulated printer bridge, and a [two-browser workflow](e2e/workflow.spec.js) using the real API from submission through collection |
 
 Tests use temporary databases on `127.0.0.1:27017` and separate PDF storage. Playwright starts its own local server on port 5187. No demo account or running development server is required.
 

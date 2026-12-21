@@ -20,7 +20,7 @@ Keep the development server running. In a second PowerShell window, verify the d
 Invoke-RestMethod http://127.0.0.1:5173/api/health/db
 ```
 
-Expect `status = ok` and `database = connected`. The process health route at /api/health is separate. When the database is unavailable, quotes still work but placing an order returns 503.
+Expect `status = ok` and `database = connected`. The process health route at /api/health is separate. Verified quotes and orders require MongoDB to read current shop rates. When unavailable, these endpoints return 503.
 
 ## Check the saved order
 

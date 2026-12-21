@@ -15,6 +15,10 @@ const shopkeeperSchema = new Schema(
     passwordHash: { type: String, required: true, select: false },
     // Only one owner can claim the demo shop, even for concurrent signups.
     shop: { type: String, required: true, default: DEMO_SHOP, unique: true },
+    profile: {
+      name: String,
+      rates: { mono: Number, color: Number },
+    },
     sessionId: { type: String, default: null, select: false },
   },
   { timestamps: true, versionKey: false, bufferCommands: false },

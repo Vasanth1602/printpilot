@@ -65,6 +65,12 @@ button,
   font-weight: 550;
   font-size: 14px;
 }
+.shop span {
+  max-width: min(42vw, 360px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .shop b,
 h2 small {
   background: #eff3f8;

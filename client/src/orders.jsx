@@ -4,6 +4,7 @@ import "./orders.css";
 import { money } from "./format.js";
 import { useLiveOrders } from "./useLiveOrders.js";
 import Shopkeeper from "./Shopkeeper.jsx";
+import { useShop, customerOnly } from "./ShopContext.jsx";
 import { receiptLabels } from "../../shared/order-status.js";
 
 function newToken() {
@@ -12,10 +13,13 @@ function newToken() {
   ).join("");
 }
 
-async function requestOrder(token, body, signal) {
+async function requestOrder(token, body, signal, total) {
   const response = await fetch(body ? "/api/orders" : "/api/orders/receipt", {
     method: body ? "POST" : "GET",
-    headers: { "X-Order-Token": token },
+    headers: {
+      "X-Order-Token": token,
+      ...(body && { "X-Quote-Paise": String(total) }),
+    },
     body,
     signal,
     cache: "no-store",
@@ -25,7 +29,8 @@ async function requestOrder(token, body, signal) {
   return result;
 }
 
-export function PlaceOrder({ file, settings, onDone }) {
+export function PlaceOrder({ file, settings, onDone, total }) {
+  const { refresh } = useShop();
   // The parent remounts this component for a changed selection. A network
   // retry of the same selection must reuse the original submission token.
   const [token] = useState(newToken);
@@ -43,10 +48,11 @@ export function PlaceOrder({ file, settings, onDone }) {
       const body = new FormData();
       body.append("document", file);
       body.append("settings", JSON.stringify(settings));
-      await requestOrder(token, body, AbortSignal.timeout(30000));
+      await requestOrder(token, body, AbortSignal.timeout(30000), total);
       // A fragment keeps the receipt secret out of normal page requests.
       window.location.hash = "order/" + token;
     } catch (err) {
+      refresh();
       setError(
         err.name === "TypeError" || err.name === "TimeoutError"
           ? "Could not confirm the submission. Retry here to avoid a duplicate."
@@ -76,6 +82,7 @@ export function PlaceOrder({ file, settings, onDone }) {
 }
 
 function Receipt({ token }) {
+  const { shop } = useShop();
   const [order, setOrder] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -108,7 +115,7 @@ function Receipt({ token }) {
             PrintPilot
           </div>
           <div className="shop">
-            ABC Xerox Centre <b>Demo</b>
+            <span title={shop.name}>{shop.name}</span>
           </div>
         </div>
       </header>
@@ -181,7 +188,7 @@ export function OrderFlow({ children }) {
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, []);
-  if (hash === "#shopkeeper") return <Shopkeeper />;
+  if (!customerOnly && hash === "#shopkeeper") return <Shopkeeper />;
   if (!hash.startsWith("#order/")) return children;
   const token = hash.slice("#order/".length);
   if (!/^[a-f0-9]{64}$/.test(token)) {

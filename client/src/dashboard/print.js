@@ -17,7 +17,18 @@ export async function sendVirtualPrint(reference) {
   return submitJob(qz, reference, ordersApi, encodePdf);
 }
 
-export async function submitJob(qz, reference, request, encode) {
+async function convertMono(bytes, pages) {
+  const { grayscalePdf } = await import("./grayscale.js");
+  return grayscalePdf(bytes, pages);
+}
+
+export async function submitJob(
+  qz,
+  reference,
+  request,
+  encode,
+  convert = convertMono,
+) {
   const connect = !qz.websocket.isActive();
   if (connect) {
     try {
@@ -53,7 +64,10 @@ export async function submitJob(qz, reference, request, encode) {
       duplex,
       colorType: mode === "mono" ? "grayscale" : "color",
     });
-    const data = await encode(pdf);
+    const pages = order.pricing.pages;
+    const mono = mode === "mono";
+    // Mono conversion already extracts the requested pages, in document order.
+    const data = await encode(mono ? await convert(pdf, pages) : pdf);
     try {
       await qz.print(config, [
         {
@@ -61,7 +75,7 @@ export async function submitJob(qz, reference, request, encode) {
           format: "pdf",
           flavor: "base64",
           data,
-          options: { pageRanges: order.pricing.pages.join(",") },
+          options: mono ? {} : { pageRanges: pages.join(",") },
         },
       ]);
     } catch {

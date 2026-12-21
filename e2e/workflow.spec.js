@@ -75,6 +75,19 @@ test("customer and shopkeeper share a complete order lifecycle", async ({
     await click(owner, "Mark collected");
     await expect(owner.getByLabel("Collected value")).toHaveText("₹30");
     await expect(page.getByText("Collected", { exact: true })).toBeVisible();
+    await click(owner, "Settings");
+    await expect(owner.getByText("Local preview only")).toBeVisible();
+    await owner.getByLabel("Shop name").fill("Campus Print");
+    await click(owner, "Save shop settings");
+    await expect(owner.getByText(/Shop settings saved/)).toBeVisible();
+    const download = owner.waitForEvent("download");
+    await click(owner, "Download PNG");
+    expect((await download).suggestedFilename()).toBe(
+      "PrintPilot-customer.png",
+    );
+    await page.reload();
+    await expect(page.getByText("Campus Print")).toBeVisible();
+    await expect(reference).toHaveText(number);
     await click(owner, "Sign out");
     await expect(owner.getByText("Signed out.")).toBeVisible();
   } finally {

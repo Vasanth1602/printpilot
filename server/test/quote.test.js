@@ -21,24 +21,14 @@ for (const range of ["0", "6", "4-3", "2,,4", "1-", "1.5", "1-9999999999"]) {
   );
 }
 
-test("API counts uploaded pages and returns the colour price", async () => {
-  const sample = await request(app).get("/api/sample.pdf").expect(200);
-  const { body } = await request(app)
-    .post("/api/quote")
-    .field(
-      "settings",
-      JSON.stringify({ ...defaults, range: "2,4-5", copies: 2, mode: "color" }),
-    )
-    .attach("document", sample.body, "test.pdf")
-    .expect(200);
-  assert.deepEqual(body, {
-    totalPages: 5,
-    pages: [2, 4, 5],
-    sides: 6,
-    sheets: 6,
-    unitPaise: 500,
-    totalPaise: 3000,
-  });
+test("custom shop rates are charged per printed side in paise", () => {
+  const result = quote(
+    5,
+    { ...defaults, copies: 2, duplex: true },
+    { mono: 125, color: 430 },
+  );
+  assert.equal(result.totalPaise, 1250);
+  assert.equal(result.sheets, 6);
 });
 
 test("rejects a forged price or invalid copies", () => {

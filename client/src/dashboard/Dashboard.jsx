@@ -19,7 +19,8 @@ import {
   Store,
 } from "lucide-react";
 import { orderLabels, queues } from "../../../shared/order-status.js";
-import { rates } from "../../../shared/quote.js";
+import { useShop } from "../ShopContext.jsx";
+import ShopSettings from "./ShopSettings.jsx";
 import { money, shortDate, time } from "../format.js";
 import { ordersApi } from "./orders.js";
 import { useLiveOrders } from "../useLiveOrders.js";
@@ -78,7 +79,7 @@ function Summary({ data }) {
   );
 }
 
-function Preferences({ owner, limit, setLimit }) {
+function Preferences({ owner, limit, setLimit, expired }) {
   const [message, setMessage] = useState("");
   function save(number) {
     setLimit(number);
@@ -93,17 +94,12 @@ function Preferences({ owner, limit, setLimit }) {
     <section className="dash-preferences">
       <h2>Shop information</h2>
       <dl>
-        <dt>Shop</dt>
-        <dd>ABC Xerox Centre</dd>
         <dt>Owner</dt>
         <dd>{owner.name}</dd>
         <dt>Email</dt>
         <dd>{owner.email}</dd>
-        <dt>B&W per printed side</dt>
-        <dd>{money(rates.mono)}</dd>
-        <dt>Colour per printed side</dt>
-        <dd>{money(rates.color)}</dd>
       </dl>
+      <ShopSettings expired={expired} />
       <h2>Order list</h2>
       <label>
         Orders per page
@@ -181,6 +177,7 @@ function OrderTable({ orders, open }) {
 }
 
 export default function Dashboard({ owner, onSignedOut, logout }) {
+  const { shop } = useShop();
   const [tab, setTab] = useState("all");
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
@@ -285,7 +282,7 @@ export default function Dashboard({ owner, onSignedOut, logout }) {
         </div>
         <div className="dash-shop">
           <Store size={18} />
-          ABC Xerox Centre
+          {shop.name}
         </div>
         <nav aria-label="Shop navigation">
           {tabs.map(([key, label, Icon]) => (
@@ -361,7 +358,12 @@ export default function Dashboard({ owner, onSignedOut, logout }) {
         )}
         {tab === "all" && <Summary data={result?.summary} />}
         {tab === "settings" ? (
-          <Preferences owner={owner} limit={limit} setLimit={setLimit} />
+          <Preferences
+            owner={owner}
+            limit={limit}
+            setLimit={setLimit}
+            expired={expired}
+          />
         ) : (
           <section className="order-list">
             <div className="list-head">

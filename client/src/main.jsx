@@ -22,13 +22,8 @@ import "./style.css";
 import { closePdf, openPdf, PdfPage } from "./PdfPage.jsx";
 import { money } from "./format.js";
 import { OrderFlow, PlaceOrder } from "./orders.jsx";
-import {
-  defaults,
-  maxBytes,
-  maxPages,
-  quote,
-  rates,
-} from "../../shared/quote.js";
+import { ShopProvider, useShop, customerOnly } from "./ShopContext.jsx";
+import { defaults, maxBytes, maxPages, quote } from "../../shared/quote.js";
 
 const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
 
@@ -98,6 +93,8 @@ function Preview({ pdf }) {
 }
 
 function App() {
+  const { shop } = useShop();
+  const rates = shop.rates;
   const [pdf, setPdf] = useState(null);
   // Release the PDF.js worker both on removal and on navigation to a receipt.
   React.useEffect(() => {
@@ -141,7 +138,7 @@ function App() {
     try {
       if (custom && !settings.range.trim())
         throw Error("Enter your page selection.");
-      estimate = quote(pdf.count, settings);
+      estimate = quote(pdf.count, settings, rates);
     } catch (e) {
       invalid = e.message;
     }
@@ -174,11 +171,13 @@ function App() {
             </span>
             PrintPilot
           </div>
-          <a className="owner-link" href="#shopkeeper">
-            Shopkeeper
-          </a>
+          {!customerOnly && (
+            <a className="owner-link" href="#shopkeeper">
+              Shopkeeper
+            </a>
+          )}
           <div className="shop">
-            <Store size={17} /> ABC Xerox Centre <b>Demo</b>
+            <Store size={17} /> <span title={shop.name}>{shop.name}</span>
           </div>
         </div>
       </header>
@@ -379,6 +378,7 @@ function App() {
               {settings.mode === "mono" ? "Black & white" : "Colour"} · A4
             </p>
             <PlaceOrder
+              total={verified.totalPaise}
               key={JSON.stringify(settings)}
               file={pdf.file}
               settings={settings}
@@ -391,7 +391,9 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")).render(
-  <OrderFlow>
-    <App />
-  </OrderFlow>,
+  <ShopProvider>
+    <OrderFlow>
+      <App />
+    </OrderFlow>
+  </ShopProvider>,
 );

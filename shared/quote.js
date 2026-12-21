@@ -35,7 +35,7 @@ export function selectPages(range, total) {
   return [...pages].sort((a, b) => a - b);
 }
 
-export function quote(totalPages, input) {
+export function quote(totalPages, input, prices = rates) {
   const parsed = settingsSchema.safeParse(input);
   if (!parsed.success)
     throw new InputError("Check print settings and choose 1–20 copies.");
@@ -49,7 +49,7 @@ export function quote(totalPages, input) {
     pages,
     sides,
     sheets,
-    unitPaise: rates[mode],
-    totalPaise: sides * rates[mode],
+    unitPaise: prices[mode],
+    totalPaise: sides * prices[mode],
   };
 }

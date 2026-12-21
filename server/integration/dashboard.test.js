@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import request from "supertest";
 import { app } from "../app.js";
+import { phoneApp } from "../phone.js";
+import { defaultShop } from "../../shared/shop.js";
 import { database, closeDatabase } from "../database.js";
 import { defaults } from "../../shared/quote.js";
 
@@ -39,6 +41,7 @@ before(async () => {
 beforeEach(async () => {
   assert.equal(db.connection.name, dbName);
   await db.Order.deleteMany({});
+  await db.Shopkeeper.updateOne({}, { $unset: { profile: 1 } });
 });
 
 after(async () => {
@@ -74,6 +77,63 @@ function customer(order) {
     .get("/api/orders/receipt")
     .set("X-Order-Token", order.token);
 }
+
+test("shop configuration is owner-only and cannot change old order prices", async () => {
+  const endpoint = "/api/shopkeeper/settings";
+  const profile = { name: "Campus Print", rates: { mono: 150, color: 625 } };
+  await request(app).get("/api/shop").expect(200, defaultShop);
+  await request(app).put(endpoint).send(profile).expect(401);
+  await owner
+    .put(endpoint)
+    .send({ ...profile, name: " " })
+    .expect(422);
+  await owner
+    .put(endpoint)
+    .send({ ...profile, rates: { mono: -1, color: 1.2 } })
+    .expect(422);
+  await owner
+    .put(endpoint)
+    .send({ ...profile, shop: "other" })
+    .expect(422);
+  const old = await place();
+  await owner.put(endpoint).send(profile).expect(200, profile);
+  await request(app).get("/api/shop").expect(200, profile);
+  assert.equal((await customer(old)).body.pricing.totalPaise, 3000);
+  await request(app)
+    .post("/api/orders")
+    .set("X-Order-Token", randomKey())
+    .set("X-Quote-Paise", "1000")
+    .field("settings", JSON.stringify(defaults))
+    .attach("document", sample, "old-price.pdf")
+    .expect(409);
+  assert.equal(await db.Order.countDocuments(), 1);
+  const fresh = await place();
+  assert.equal((await customer(fresh)).body.pricing.totalPaise, 2250);
+});
+
+test("phone demo serves public orders and excludes owner routes", async () => {
+  const phone = request(phoneApp(app, folder));
+  await phone.get("/api/shop").expect(200, defaultShop);
+  await phone.get("/api/auth/me").expect(404);
+  await phone.post("/api/auth/login").send({}).expect(404);
+  await phone.get("/api/shopkeeper/customer-link").expect(404);
+  await phone.get("/api/shopkeeper/orders").expect(404);
+  await phone.put("/api/shopkeeper/settings").send(defaultShop).expect(404);
+  await request(app).get("/api/shopkeeper/customer-link").expect(401);
+  await owner.get("/api/shopkeeper/customer-link").expect(200, { url: null });
+  const token = randomKey();
+  const result = await phone
+    .post("/api/orders")
+    .set("X-Order-Token", token)
+    .field("settings", JSON.stringify(defaults))
+    .attach("document", sample, "phone.pdf")
+    .expect(201);
+  await phone
+    .get("/api/orders/receipt")
+    .set("X-Order-Token", token)
+    .expect(200);
+  await owner.get(url + "/" + result.body.orderNumber).expect(200);
+});
 
 test("customer receipt tokens cannot act as shopkeeper credentials", async () => {
   const order = await place();

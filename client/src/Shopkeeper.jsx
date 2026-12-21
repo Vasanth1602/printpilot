@@ -78,8 +78,8 @@ function AccessForm({ onSuccess, notice }) {
       <h1>{register ? "Set up the shop" : "Shopkeeper sign in"}</h1>
       <p>
         {register
-          ? "Create the owner account for ABC Xerox Centre."
-          : "Sign in to check orders for ABC Xerox Centre."}
+          ? "Create the shop owner account."
+          : "Sign in to manage your print orders."}
       </p>
       {notice && !error && !register && <p role="status">{notice}</p>}
       <form key={String(register)} onSubmit={submit}>

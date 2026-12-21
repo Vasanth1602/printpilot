@@ -34,7 +34,7 @@ Use a synthetic order for this exercise. Rejection and collection are final, so 
 | Dashboard | All-time shop totals and most recent orders, including closed orders |
 | Orders | Pending, approved and ready orders |
 | History | Collected and rejected orders |
-| Settings | Owner details, current rates and rows per page saved in this browser |
+| Settings | [Shop name, rates and QR download](shop.md), owner details and local row preferences |
 
 The search uses literal, case-insensitive matching on the document name and order reference. Filters apply to the list. Cards always summarize the entire shop. Collected value is the sum of quoted amounts for picked-up orders. PrintPilot does not record payments.
 
@@ -84,11 +84,17 @@ On Windows, start QZ Tray and ensure Microsoft Print to PDF is available. No pri
 4. In the Windows save dialog, choose a new file such as `local-print-test/step6.pdf`. Run `python tools/print-check/fixture.py local-print-test/step6.pdf` to check page markers, A4 size and grayscale patches.
 5. After checking the saved output, choose **Mark ready**. Verify the customer receipt updates.
 
-The adapter sends page selection, A4 size, colour mode, copies and duplex to QZ. Driver support varies. The PDF check cannot verify actual sheet handling or physical copies. A successful QZ submission does not confirm the file was saved. The app prevents a second submission in the same open dialog, but reopening the order or printing from another tab can send a duplicate. Check the queue before retrying.
+### Verified Windows result
+
+The original print test preserved the colour patches despite the B&W setting. After adding grayscale conversion, a repeat run through the dashboard, QZ Tray and Microsoft Print to PDF produced exactly three A4 pages. The checker identified markers 2, 3 and 4 in order. On each page, the three patches had equal red, green and blue channels at intensity levels 76, 97 and 29. The customer receipt then updated to **Ready for collection**.
+
+The adapter sends A4 size, colour mode, copies and duplex to QZ. For colour jobs it sends the original file with the selected page range. Microsoft Print to PDF can ignore grayscale settings, so for B&W jobs the browser creates a separate 200 dpi grayscale PDF containing only the requested pages. The original file stays unchanged. Rasterized text in the print copy is no longer selectable. Large image-heavy files may take longer and use more memory.
+
+The PDF check cannot verify actual sheet handling or physical copies. A successful QZ submission does not confirm the file was saved. The app prevents a second submission in the same open dialog, but reopening the order or printing from another tab can send a duplicate. Check the queue before retrying.
 
 ## Current limits
 
 - A detail dialog keeps the version you opened. If another tab changes the order, close and reopen the dialog. The API rejects conflicting writes.
 - Mark an order ready manually when the physical printout is ready.
 - Document expiry remains tied to the original upload time. Metadata and the activity timeline remain after PDF cleanup.
-- The dashboard does not provide price editing, payments, bulk processing or branching shop roles.
+- The dashboard supports a single owner. Payments, bulk processing and employee roles are outside this demo.

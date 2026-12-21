@@ -38,6 +38,7 @@ export function orderRoutes(upload, readSubmission) {
     try {
       const result = await placeOrder({
         ...submission,
+        expectedTotal: req.get("X-Quote-Paise"),
         file: req.file,
         tokenHash: res.locals.tokenHash,
       });

@@ -47,6 +47,26 @@ function fetchReceipt(token) {
   return request(app).get("/api/orders/receipt").set("X-Order-Token", token);
 }
 
+test("API counts uploaded pages and returns the colour price", async () => {
+  const sample = await request(app).get("/api/sample.pdf").expect(200);
+  const { body } = await request(app)
+    .post("/api/quote")
+    .field(
+      "settings",
+      JSON.stringify({ ...defaults, range: "2,4-5", copies: 2, mode: "color" }),
+    )
+    .attach("document", sample.body, "test.pdf")
+    .expect(200);
+  assert.deepEqual(body, {
+    totalPages: 5,
+    pages: [2, 4, 5],
+    sides: 6,
+    sheets: 6,
+    unitPaise: 500,
+    totalPaise: 3000,
+  });
+});
+
 test("database health confirms a live connection", async () => {
   await request(app)
     .get("/api/health/db")

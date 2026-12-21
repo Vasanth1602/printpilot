@@ -4,7 +4,7 @@ import { ownerSession } from "./middleware/shopkeeper.js";
 import { database } from "./database.js";
 import { digest } from "./services/orders.js";
 
-export function attachLiveOrders(server, app) {
+export function attachLiveOrders(server, app, { receiptsOnly = false } = {}) {
   const io = new Server(server, {
     // The owner cookie is scoped to /api. Leave Vite's HMR socket alone.
     path: "/api/live",
@@ -22,7 +22,7 @@ export function attachLiveOrders(server, app) {
     const denied = () => next(new Error("Subscription unavailable"));
     try {
       const { role, token } = socket.handshake.auth;
-      if (role === "owner") {
+      if (role === "owner" && !receiptsOnly) {
         const session = await ownerSession(socket.request);
         if (!session) return denied();
         socket.data.session = session;
@@ -56,10 +56,19 @@ export function attachLiveOrders(server, app) {
     socket.once("disconnect", () => clearTimeout(timer));
   });
 
+  if (receiptsOnly) {
+    app.locals.phoneReceipts = io;
+    return io;
+  }
+
   // Send only an invalidation. All data still comes from protected HTTP routes.
   app.locals.orderChanged = async ({ shop, tokenHash }) => {
     try {
       if (tokenHash) io.to("receipt:" + tokenHash).emit("order:changed");
+      if (tokenHash)
+        app.locals.phoneReceipts
+          ?.to("receipt:" + tokenHash)
+          .emit("order:changed");
       const sockets = await io.in("shop:" + shop).fetchSockets();
       if (!sockets.length) return;
       const { Shopkeeper } = await database();

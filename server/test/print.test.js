@@ -23,6 +23,10 @@ function fixture() {
       "PP-123456789A",
       async (path) => (path.endsWith("/document") ? "sample" : order),
       (value) => Buffer.from(value).toString("base64"),
+      (value, pages) => {
+        assert.deepEqual(pages, [2, 4, 5]);
+        return value;
+      },
     );
   return { order, qz, jobs, run };
 }
@@ -38,9 +42,17 @@ test("virtual job uses the selected pages and verified A4 print settings", async
   assert.equal(config.options.colorType, "grayscale");
   assert.equal(config.options.copies, 3);
   assert.equal(config.options.duplex, true);
-  assert.equal(data[0].options.pageRanges, "2,4,5");
+  assert.equal(data[0].options.pageRanges, undefined);
   assert.equal(data[0].data, "c2FtcGxl");
   assert.equal(order.status, "APPROVED");
+});
+
+test("colour jobs keep the source PDF and send the original page range", async () => {
+  const { order, run, jobs } = fixture();
+  order.settings.mode = "color";
+  await run();
+  assert.equal(jobs[0].config.options.colorType, "color");
+  assert.equal(jobs[0].data[0].options.pageRanges, "2,4,5");
 });
 
 test("virtual printing refuses a different printer, expired PDF or stale approval", async () => {

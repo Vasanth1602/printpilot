@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { PDFDocument, PDFName } from "pdf-lib";
 
 // Exercise the real React UI and sample PDF without changing any shop orders.
 // Database writes and session checks are covered in dashboard.test.js.
@@ -114,6 +115,54 @@ test("owner previews selected pages, approves, marks ready and records collectio
   await view.click();
   await expect(page.locator(".order-events li")).toHaveCount(4);
   await expect(button("Approve order")).toHaveCount(0);
+});
+
+test("B&W handoff contains only the selected grayscale pages", async ({
+  page,
+}) => {
+  // Replace only the external printer bridge. No CI job may access a local printer.
+  await page.route("**/assets/qz-tray-*.js", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: `export default {
+      websocket: {isActive: () => true},
+      printers: {find: async () => "Microsoft Print to PDF"},
+      configs: {create: (printer, options) => ({printer, options})},
+      print: async (config, [job]) => {window.testPrint = {config, job}}
+    }`,
+    }),
+  );
+  const order = await openDashboard(page);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const view = button("View order " + order.orderNumber);
+  await view.click();
+  await button("Approve order").click();
+  await expect(page.getByLabel("Pending orders")).toHaveText("0");
+  await view.click();
+  await button("Print to PDF").click();
+  await expect(page.getByText(/Sent to Microsoft/)).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(button("Print to PDF")).toBeDisabled();
+  const { config, job } = await page.evaluate(() => window.testPrint);
+  expect(config.options).toMatchObject({
+    copies: 2,
+    duplex: true,
+    colorType: "grayscale",
+  });
+  expect(job.options.pageRanges).toBeUndefined();
+  const pdf = await PDFDocument.load(Buffer.from(job.data, "base64"));
+  expect(pdf.getPageCount()).toBe(2);
+  for (const sheet of pdf.getPages()) {
+    const images = sheet.node.Resources().lookup(PDFName.of("XObject"));
+    expect(images.keys()).toHaveLength(1);
+    expect(
+      images
+        .lookup(images.keys()[0])
+        .dict.get(PDFName.of("ColorSpace"))
+        .toString(),
+    ).toBe("/DeviceGray");
+  }
 });
 
 test("mobile rejection requires a reason and moves the order to history", async ({

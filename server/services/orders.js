@@ -37,7 +37,13 @@ function replay(existing, requestHash) {
   return { status: 200, body: receipt(existing) };
 }
 
-export async function placeOrder({ file, settings, pricing, tokenHash }) {
+export async function placeOrder({
+  file,
+  settings,
+  pricing,
+  tokenHash,
+  expectedTotal,
+}) {
   const { Order } = await database();
   const name =
     file.originalname
@@ -56,6 +62,17 @@ export async function placeOrder({ file, settings, pricing, tokenHash }) {
   );
   const existing = await Order.findOne({ tokenHash }).lean();
   if (existing) return replay(existing, requestHash);
+  if (
+    expectedTotal !== undefined &&
+    expectedTotal !== String(pricing.totalPaise)
+  )
+    return {
+      status: 409,
+      body: {
+        error:
+          "The shop rate changed. Close this dialog and review the new quote.",
+      },
+    };
 
   const storageKey = await savePdf(file.buffer);
   try {

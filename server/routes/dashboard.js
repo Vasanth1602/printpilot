@@ -2,6 +2,7 @@ import express from "express";
 import cookieParser from "cookie-parser";
 import { z } from "zod";
 import { database } from "../database.js";
+import { shopSchema } from "../../shared/shop.js";
 import {
   requireLocalForm,
   requireShopkeeper,
@@ -17,6 +18,35 @@ import {
 
 const router = express.Router();
 router.use(requireSigningKey, cookieParser(), requireShopkeeper);
+
+router.get("/customer-link", (req, res) => {
+  res.json({ url: req.app.locals.customerUrl || null });
+});
+
+router.put(
+  "/settings",
+  requireLocalForm,
+  express.json({ limit: "4kb" }),
+  async (req, res) => {
+    const parsed = shopSchema.safeParse(req.body);
+    if (!parsed.success)
+      return res.status(422).json({
+        error: "Enter a shop name and rates between ₹0.01 and ₹1,000.",
+      });
+    const { Shopkeeper } = await database();
+    const result = await Shopkeeper.updateOne(
+      {
+        _id: res.locals.owner.id,
+        shop: res.locals.owner.shop,
+        sessionId: res.locals.sessionId,
+      },
+      { $set: { profile: parsed.data } },
+    );
+    if (!result.matchedCount)
+      return res.status(401).json({ error: "Please sign in again." });
+    res.json(parsed.data);
+  },
+);
 
 const listQuery = z
   .object({
