@@ -1,23 +1,86 @@
 # PrintPilot
 
-PrintPilot helps a customer preview a PDF and check a local print shop's price before ordering. The current milestone covers quoting. It does not store an order or send the customer's PDF to a printer.
+PrintPilot is a MERN app for a local print shop. A customer sends a PDF, the pages to print and the copy settings together. The shopkeeper sees the same quote, previews the requested pages and records when the order is ready for pickup.
 
-## Run the quote demo
+**Current scope** includes ordering, shopkeeper review and collection tracking. Printing and payment are manual. You can try the entire order workflow without a printer.
 
-Use Node.js 24 and npm. From the repository root, run `npm ci` and then `npm run dev`. Open [PrintPilot](http://127.0.0.1:5173). The server only listens on the local computer.
+![Customer quote for three double-sided copies of the five-page sample](docs/screenshots/quote.png)
 
-Select **Try a sample PDF**, choose **Double-sided**, and set copies to three. The five-page sample should use nine A4 sheets and cost ₹30 at ₹2 per printed side. Select **Review quote** to have Express verify the document and settings. Colour costs ₹5 per printed side. These are sample rates.
+## Run locally
 
-## How it works
+Use Node.js 24, npm and Docker with the Compose plugin. On Windows, start Docker Desktop in Linux container mode. After cloning the repository, open a terminal in its root and run the following commands.
 
-- React uses PDF.js for local preview. The browser calculates an immediate estimate using the shared pricing module.
-- Express receives a PDF and JSON settings in a multipart request to `POST /api/quote`. It reads the file in memory with pdf-lib, counts the pages independently and recalculates the quote. It does not persist the PDF.
-- The page selector normalizes overlapping ranges in document order. Duplex sheet counts round up per copy. The demo accepts 1–200 pages, 1–20 copies and files up to 20 MB.
+```sh
+npm ci
+npm run setup:auth
+docker compose up -d --wait mongo
+npm run dev
+```
 
-## Checks
+In PowerShell, use `npm.cmd` if script execution is disabled. The setup command creates missing authentication values in the ignored `.env` file. Save the generated shop setup code privately. Existing settings are preserved. See [.env.example](.env.example) for the defaults.
 
-- `npm test` runs pricing, validation and HTTP tests.
-- `npm run test:browser` runs Playwright against mobile and desktop layouts. Windows uses installed Edge. On other platforms run `npx playwright install chromium` first.
-- `npm run build` builds the frontend. Use `npm start` after building to serve the production bundle instead of the dev server.
+Open [PrintPilot](http://127.0.0.1:5173/) and verify that [database health](http://127.0.0.1:5173/api/health/db) reports `connected`. For later runs, start MongoDB and run `npm run dev`. To serve the built frontend locally, run `npm run build` followed by `npm start` with the development server stopped.
 
-The [standalone printer check](tools/print-check/README.md) uses synthetic input on Windows. QZ Tray is optional for the quote demo. MongoDB persistence, shop accounts, order tracking and dispatch integration are planned for later milestones.
+## Try an order in two tabs
+
+1. On the [customer page](http://127.0.0.1:5173/), choose **Try a sample PDF**, **Double-sided** and three copies. Leave all five pages selected in black and white. Expect **15 printed sides, 9 sheets and ₹30**. Each copy starts on a fresh sheet.
+2. Select **Review quote** and **Place order**. Keep the receipt open. Anyone with its private link can view the order details. The order number alone grants no access.
+3. Open [Shopkeeper](http://127.0.0.1:5173/#shopkeeper) in another tab. On first use, select **Set up owner account**, enter the setup code and choose a password of at least 12 characters. Returning owners sign in with email and password.
+4. Find the order by reference or filename. Open it, check the pages and settings, then choose **Approve order**. For this sample, simulate printing with **Mark ready**. Select **Check status** on the receipt to see **Ready for collection**.
+5. Select **Mark collected** to move the order into history. The collected value increases by ₹30. To exercise the rejection path, place a second sample order and reject it with a reason that the customer can read.
+
+![Shopkeeper dashboard with a pending sample order](docs/screenshots/dashboard.png)
+
+<details>
+<summary>View the shopkeeper's PDF preview and order details</summary>
+
+![Selected pages, sheet count, quote and shopkeeper actions](docs/screenshots/review.png)
+
+</details>
+
+## Architecture
+
+| Area | Responsibility |
+| --- | --- |
+| [React and Vite](client/src) | PDF.js previews, print options, private receipt and shopkeeper dashboard |
+| [Shared rules](shared) | Page ranges, pricing, sheet counts and order states |
+| [Node.js and Express](server) | Multipart uploads, PDF verification with pdf-lib, input validation, session checks and order APIs |
+| [MongoDB and Mongoose](server/models) | Shopkeeper accounts, order metadata, verified prices and status history |
+| [Private file storage](server/services/order-files.js) | PDF files outside the web root, with generated names and a 24-hour access window |
+
+- **Pricing** uses integer paise. The demo charges ₹2 per black-and-white side and ₹5 per colour side. It supports A4, 1–20 copies and unencrypted PDFs up to 20 MB and 200 pages. Overlapping page ranges count once.
+- **Submission** checks the document and recalculates the quote on the server. Only placing an order saves the file. Retrying from the same review dialog reuses the order token to prevent duplicate orders.
+- **Access** uses a one-time owner registration flow, bcrypt password hashes and a signed session in an HttpOnly cookie. The server scopes dashboard queries to the signed-in shop. Each status update checks the previous state in MongoDB to catch conflicting actions from two tabs.
+
+See [orders and storage](docs/orders.md), [shopkeeper authentication](docs/authentication.md) and [dashboard workflows](docs/dashboard.md) for API details, manual checks and troubleshooting.
+
+## Tests
+
+Start the local MongoDB service as shown above. Browser tests use Microsoft Edge on Windows. On other platforms, run `npx playwright install chromium` once.
+
+```sh
+npm run check
+```
+
+This runs formatting checks, unit and HTTP tests, MongoDB integration tests, the frontend build and Playwright. [GitHub Actions](.github/workflows/ci.yml) runs the same checks on pushes and pull requests.
+
+| Command | Coverage |
+| --- | --- |
+| `npm test` | Page selection, duplex pricing and quote validation |
+| `npm run test:integration` | Order persistence, duplicate submissions, expiry, owner access, session revocation and conflicting updates |
+| `npm run test:browser` | Desktop and mobile interactions, retries, and a [two-browser workflow](e2e/workflow.spec.js) using the real API from submission through collection |
+
+Tests use temporary databases on `127.0.0.1:27017` and separate PDF storage. Playwright starts its own local server on port 5187. No demo account or running development server is required.
+
+## Limitations
+
+- This demo supports one shop and one owner. Keep it local and use sample documents. The Compose database binds to loopback without database authentication.
+- Dashboard and receipt updates require **Refresh** and **Check status**. Collected value tracks quoted amounts for picked-up jobs. The app does not process payments.
+- PDF access expires after 24 hours. Cleanup runs at startup and every ten minutes while the server and database are available. Order details remain available after file removal.
+- Approving an order does not dispatch a print job. The [Windows virtual printer check](tools/print-check/README.md) is a separate QZ Tray experiment. Physical duplexing and copy counts still require hardware verification.
+
+## AI-assisted development
+
+Codex assisted with implementation, refactoring and tests. The browser suite caught a PDF.js cleanup error when closing a preview. The fix releases the loading task, and regression tests cover reopening a PDF, viewing the receipt and returning to the dashboard.
+
+Code0 activities are pending verification. No completed development tasks are attributed to Code0 yet.

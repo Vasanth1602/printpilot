@@ -1,5 +1,26 @@
 import { test, expect } from "@playwright/test";
 
+test("removing a reviewed PDF clears its page selection and preview", async ({
+  page,
+}) => {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.goto("/");
+  await button("Try a sample PDF").click();
+  await button("Custom range").click();
+  await page.getByLabel("Page range").fill("2,4");
+  await button("Review quote").click();
+  await expect(page.getByRole("dialog")).toContainText("₹4");
+  await button("Done").click();
+  await button("Remove PDF").click();
+  await expect(page.locator("canvas")).toHaveCount(0);
+  await expect(button("Review quote")).toBeDisabled();
+  await button("Try a sample PDF").click();
+  await expect(page.getByLabel("Original page 1")).toBeVisible();
+  await expect(button("All pages")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("output")).toHaveText("₹10");
+  expect(await page.pageErrors()).toEqual([]);
+});
+
 for (const width of [390, 1280]) {
   test("quote with sample PDF at width " + width, async ({ page }) => {
     const button = (name) => page.getByRole("button", { name, exact: true });

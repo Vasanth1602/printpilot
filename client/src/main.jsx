@@ -12,7 +12,6 @@ import {
   Minus,
   Plus,
   LockKeyhole,
-  Check,
   Copy,
   File,
   CircleCheck,
@@ -20,6 +19,9 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/inter";
 import "./style.css";
+import { closePdf, openPdf, PdfPage } from "./PdfPage.jsx";
+import { money } from "./format.js";
+import { OrderFlow, PlaceOrder } from "./orders.jsx";
 import {
   defaults,
   maxBytes,
@@ -28,7 +30,6 @@ import {
   rates,
 } from "../../shared/quote.js";
 
-const money = (paise) => "₹" + (paise / 100).toLocaleString("en-IN");
 const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
 
 function Choices({ label, options, value, onChange, disabled }) {
@@ -54,20 +55,14 @@ function Choices({ label, options, value, onChange, disabled }) {
 async function readPdf(file) {
   if (!file || !/\.pdf$/i.test(file.name)) throw Error("Choose a PDF file.");
   if (file.size > maxBytes) throw Error("Choose a PDF up to 20 MB.");
-  const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = (
-    await import("pdfjs-dist/build/pdf.worker.min.mjs?url")
-  ).default;
-  const task = pdfjs.getDocument({
-    data: await file.arrayBuffer(),
-    isEvalSupported: false,
-  });
   try {
-    const doc = await task.promise;
-    if (doc.numPages > maxPages || !doc.numPages) throw Error("Page limit");
+    const doc = await openPdf(await file.arrayBuffer());
+    if (doc.numPages > maxPages || !doc.numPages) {
+      await closePdf(doc);
+      throw Error("Page limit");
+    }
     return { file, count: doc.numPages, doc };
   } catch (e) {
-    await task.destroy();
     throw Error(
       e.name === "PasswordException"
         ? "Please remove the PDF password first."
@@ -78,50 +73,9 @@ async function readPdf(file) {
 
 function Preview({ pdf }) {
   const [page, setPage] = useState(1);
-  const [error, setError] = useState(false);
-  const canvas = useRef();
-  React.useEffect(() => {
-    let cancelled = false,
-      render;
-    setError(false);
-    pdf.doc
-      .getPage(page)
-      .then((source) => {
-        if (cancelled) return;
-        const viewport = source.getViewport({
-          scale:
-            1000 /
-            Math.max(
-              ...[
-                source.view[2] - source.view[0],
-                source.view[3] - source.view[1],
-              ],
-            ),
-        });
-        const el = canvas.current;
-        el.width = viewport.width;
-        el.height = viewport.height;
-        render = source.render({
-          canvasContext: el.getContext("2d"),
-          viewport,
-        });
-        return render.promise;
-      })
-      .catch(() => {
-        if (!cancelled) setError(true);
-      });
-    return () => {
-      cancelled = true;
-      render?.cancel();
-    };
-  }, [pdf, page]);
   return (
     <div className="preview">
-      {error ? (
-        <p>Preview unavailable</p>
-      ) : (
-        <canvas ref={canvas} aria-label={"Original page " + page} />
-      )}
+      <PdfPage doc={pdf.doc} number={page} label={"Original page " + page} />
       <div className="nav">
         <button
           aria-label="Previous page"
@@ -145,6 +99,12 @@ function Preview({ pdf }) {
 
 function App() {
   const [pdf, setPdf] = useState(null);
+  // Release the PDF.js worker both on removal and on navigation to a receipt.
+  React.useEffect(() => {
+    return () => {
+      void closePdf(pdf?.doc);
+    };
+  }, [pdf]);
   const [busy, setBusy] = useState("");
   const [drag, setDrag] = useState(false);
   const [settings, setSettings] = useState(defaults);
@@ -214,6 +174,9 @@ function App() {
             </span>
             PrintPilot
           </div>
+          <a className="owner-link" href="#shopkeeper">
+            Shopkeeper
+          </a>
           <div className="shop">
             <Store size={17} /> ABC Xerox Centre <b>Demo</b>
           </div>
@@ -284,7 +247,7 @@ function App() {
                     aria-label="Remove PDF"
                     disabled={!!busy}
                     onClick={() => {
-                      pdf.doc.destroy();
+                      setVerified(null);
                       setPdf(null);
                       setCustom(false);
                       change({ range: "" });
@@ -297,8 +260,8 @@ function App() {
               </>
             )}
             <p className="note">
-              <LockKeyhole /> The local server checks your PDF in memory and
-              saves no copy.
+              <LockKeyhole /> Quotes are temporary. Only placed orders save a
+              PDF.
             </p>
           </section>
           <section>
@@ -401,7 +364,7 @@ function App() {
         )}
       </main>
       <dialog ref={dialog} aria-label="Print quote">
-        {verified && (
+        {verified && pdf && (
           <>
             <h2>
               <CircleCheck /> Quote verified
@@ -415,14 +378,20 @@ function App() {
               {settings.duplex ? "Double-sided" : "Single-sided"} ·{" "}
               {settings.mode === "mono" ? "Black & white" : "Colour"} · A4
             </p>
-            <p>This is a quote only. No print job has been sent.</p>
-            <button className="primary" onClick={() => dialog.current.close()}>
-              <Check /> Done
-            </button>
+            <PlaceOrder
+              key={JSON.stringify(settings)}
+              file={pdf.file}
+              settings={settings}
+              onDone={() => dialog.current.close()}
+            />
           </>
         )}
       </dialog>
     </>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")).render(
+  <OrderFlow>
+    <App />
+  </OrderFlow>,
+);

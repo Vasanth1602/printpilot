@@ -1,13 +1,15 @@
 // Local Windows integration check. Never falls back to the default printer.
-const http = require('node:http');
-const path = require('node:path');
-const fs = require('node:fs');
+const http = require("node:http");
+const path = require("node:path");
+const fs = require("node:fs");
 
-const address = '127.0.0.1:43192';
-const root = path.resolve(__dirname, '../../local-print-test');
-const output = path.join(root, 'result.pdf');
-const sample = fs.readFileSync(path.join(root, 'input.pdf')).toString('base64');
-const qzClient = fs.readFileSync(path.join(process.env.ProgramFiles, 'QZ Tray/demo/js/qz-tray.js'));
+const address = "127.0.0.1:43192";
+const root = path.resolve(__dirname, "../../local-print-test");
+const output = path.join(root, "result.pdf");
+const sample = fs.readFileSync(path.join(root, "input.pdf")).toString("base64");
+const qzClient = fs.readFileSync(
+  path.join(process.env.ProgramFiles, "QZ Tray/demo/js/qz-tray.js"),
+);
 const page = `<!doctype html>
 <meta charset="utf-8"><title>PrintPilot · Virtual printer check</title>
 <style>
@@ -57,18 +59,30 @@ button.onclick = run;
 run();
 </script>`;
 
-http.createServer((req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
-  if (req.headers.host !== address || req.headers['sec-fetch-site'] === 'cross-site') {
-    res.writeHead(403).end(); return;
-  }
-  if (req.url === '/status' && req.method === 'POST') {
-    req.once('data', data => console.log(JSON.stringify(data.toString().slice(0, 350))));
-    res.writeHead(204).end(); return;
-  }
-  if (req.url === '/qz.js') res.writeHead(200, {'Content-Type':'text/javascript'}).end(qzClient);
-  else if (req.url === '/sample') res.writeHead(200, {'Content-Type':'text/plain'}).end(sample);
-  else if (req.url === '/') res.writeHead(200, {'Content-Type':'text/html'}).end(page);
-  else res.writeHead(404).end();
-}).listen(43192, '127.0.0.1', () => console.log('http://' + address));
+http
+  .createServer((req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
+    if (
+      req.headers.host !== address ||
+      req.headers["sec-fetch-site"] === "cross-site"
+    ) {
+      res.writeHead(403).end();
+      return;
+    }
+    if (req.url === "/status" && req.method === "POST") {
+      req.once("data", (data) =>
+        console.log(JSON.stringify(data.toString().slice(0, 350))),
+      );
+      res.writeHead(204).end();
+      return;
+    }
+    if (req.url === "/qz.js")
+      res.writeHead(200, { "Content-Type": "text/javascript" }).end(qzClient);
+    else if (req.url === "/sample")
+      res.writeHead(200, { "Content-Type": "text/plain" }).end(sample);
+    else if (req.url === "/")
+      res.writeHead(200, { "Content-Type": "text/html" }).end(page);
+    else res.writeHead(404).end();
+  })
+  .listen(43192, "127.0.0.1", () => console.log("http://" + address));

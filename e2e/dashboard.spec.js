@@ -1,0 +1,140 @@
+import { test, expect } from "@playwright/test";
+
+// Exercise the real React UI and sample PDF without changing any shop orders.
+// Database writes and session checks are covered in dashboard.test.js.
+async function openDashboard(page) {
+  const order = {
+    orderNumber: "PP-123456789A",
+    status: "PENDING",
+    createdAt: "2026-12-21T12:00:00Z",
+    document: { name: "Class notes.pdf", expired: false },
+    settings: {
+      mode: "mono",
+      duplex: true,
+      copies: 2,
+      range: "2,4",
+      paperSize: "A4",
+    },
+    pricing: {
+      totalPages: 5,
+      pages: [2, 4],
+      sheets: 2,
+      sides: 4,
+      unitPaise: 200,
+      totalPaise: 800,
+    },
+    history: [],
+  };
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({
+      json: {
+        user: {
+          name: "Demo owner",
+          email: "owner@example.test",
+          shop: "abc-xerox",
+        },
+      },
+    }),
+  );
+  // Keep the bytes available even when a quick status change closes the viewer.
+  const sample = await page.request.get("/api/sample.pdf");
+  expect(sample.ok()).toBe(true);
+  const pdf = await sample.body();
+  await page.route(/\/api\/shopkeeper\/orders/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/document")) {
+      return route.fulfill({ contentType: "application/pdf", body: pdf });
+    }
+    if (url.pathname.endsWith("/status")) {
+      const update = route.request().postDataJSON();
+      expect(update.from).toBe(order.status);
+      order.status = update.status;
+      order.rejectionReason = update.reason;
+      order.history.push({
+        from: update.from,
+        to: update.status,
+        at: new Date().toISOString(),
+      });
+      return route.fulfill({ json: order });
+    }
+    if (url.pathname.endsWith(order.orderNumber))
+      return route.fulfill({ json: order });
+    const params = url.searchParams;
+    const active = !["REJECTED", "COLLECTED"].includes(order.status);
+    const collected = order.status === "COLLECTED";
+    const match =
+      (params.get("scope") === "all" ||
+        (params.get("scope") === "active") === active) &&
+      (!params.get("status") || order.status === params.get("status")) &&
+      order.document.name.includes(params.get("q") || "");
+    return route.fulfill({
+      json: {
+        items: match ? [order] : [],
+        count: match ? 1 : 0,
+        summary: {
+          total: 1,
+          active: Number(active),
+          pending: Number(order.status === "PENDING"),
+          collected: Number(collected),
+          collectedPaise: collected ? 800 : 0,
+        },
+      },
+    });
+  });
+  await page.goto("/#shopkeeper");
+  await expect(page.getByLabel("Pending orders")).toHaveText("1");
+  return order;
+}
+
+test("owner previews selected pages, approves, marks ready and records collection", async ({
+  page,
+}) => {
+  const order = await openDashboard(page);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const view = button("View order " + order.orderNumber);
+  await page.getByLabel("Search orders").fill("Unknown");
+  await expect(page.getByText("No matching orders")).toBeVisible();
+  await button("Clear filters").click();
+  await view.click();
+  await expect(page.getByLabel("Original PDF page 2")).toBeVisible({
+    timeout: 15000,
+  });
+  await button("Next selected page").click();
+  await expect(page.getByLabel("Original PDF page 4")).toBeVisible();
+  await button("Approve order").click();
+  await expect(page.getByLabel("Pending orders")).toHaveText("0");
+  await view.click();
+  await button("Mark ready").click();
+  await expect(page.locator(".order-table .state-READY")).toBeVisible();
+  await view.click();
+  await button("Mark collected").click();
+  await expect(page.getByLabel("Collected value")).toHaveText("₹8");
+  await button("History").click();
+  await expect(view).toBeVisible();
+  await view.click();
+  await expect(page.locator(".order-events li")).toHaveCount(4);
+  await expect(button("Approve order")).toHaveCount(0);
+});
+
+test("mobile rejection requires a reason and moves the order to history", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const order = await openDashboard(page);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await button("Orders").click();
+  await button("View order " + order.orderNumber).click();
+  await button("Reject").click();
+  await expect(button("Confirm rejection")).toBeDisabled();
+  await page
+    .getByLabel("Reason shown to customer")
+    .fill("The shop is closing.");
+  await button("Confirm rejection").click();
+  await expect(page.getByText("No orders here yet")).toBeVisible();
+  await button("History").click();
+  await button("View order " + order.orderNumber).click();
+  await expect(page.getByText("Reason: The shop is closing.")).toBeVisible();
+});

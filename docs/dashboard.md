@@ -1,0 +1,74 @@
+# Shopkeeper dashboard
+
+The dashboard requires a [shopkeeper account](authentication.md) and a running MongoDB instance.
+
+## Start locally
+
+Stop the previous development server with Ctrl+C in its terminal. Start Docker Desktop and run these commands from the project root in PowerShell.
+
+```powershell
+docker compose up -d --wait mongo
+npm.cmd run dev
+```
+
+Keep your existing .env and database. Do not run setup again. If this is a fresh checkout, follow the [initial setup](../README.md) first.
+
+## Walkthrough
+
+Use a synthetic order for this exercise. Rejection and collection are final, so leave any real customer orders untouched.
+
+1. Open the [customer page](http://127.0.0.1:5173/) in one tab. Select **Try a sample PDF**, enter custom pages **2,4**, choose black and white, double-sided and two copies. Expect four printed sides, two physical sheets and ₹8.
+2. Review the quote, place the order and keep the receipt tab open. Note the PP- reference. Do not share the private receipt URL.
+3. Open the [shopkeeper portal](http://127.0.0.1:5173/#shopkeeper) in another tab and sign in. Refresh the dashboard, search for the new reference and open the row.
+4. The viewer should start at page 2. Use the next arrow to jump to page 4. The viewer shows the original PDF colours. The requested print mode is listed beside the preview.
+5. Choose **Approve order**. Use **Check status** on the customer receipt. Expect **Approved by the shop**. Approval saves a decision only. No QZ Tray command is sent.
+6. For this synthetic order, simulate printing by opening it again and selecting **Mark ready**. Check the receipt. It should say **Ready for collection**.
+7. Simulate pickup with **Mark collected**. The order should move from Orders to History. The collected order count should increase by one and the collected value by ₹8. Reopen the order to review the activity log.
+8. Place a second sample order. Select **Reject**, enter a customer-facing reason, then confirm. Verify that the receipt shows the reason after checking status. Rejections do not contribute to the collected value.
+9. To check concurrent review, open the same fresh pending order in two tabs. Approve in one tab, then try rejecting from the stale tab. The second action should fail with a conflict and leave the approved order intact.
+
+## Views
+
+| View | What it contains |
+| --- | --- |
+| Dashboard | All-time shop totals and most recent orders, including closed orders |
+| Orders | Pending, approved and ready orders |
+| History | Collected and rejected orders |
+| Settings | Owner details, current rates and rows per page saved in this browser |
+
+The search uses literal, case-insensitive matching on the document name and order reference. Filters apply to the list. Cards always summarize the entire shop. Collected value is the sum of quoted amounts for picked-up orders. PrintPilot does not record payments.
+
+## Protected API
+
+All dashboard endpoints require the existing shopkeeper cookie. The server takes the shop identifier from the authenticated owner. Customer tracking tokens grant no dashboard access.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | /api/shopkeeper/orders | Paginated list and shop totals |
+| GET | /api/shopkeeper/orders/:reference | Order details and status history |
+| GET | /api/shopkeeper/orders/:reference/document | Authenticated PDF, with caching disabled |
+| PATCH | /api/shopkeeper/orders/:reference/status | Conditional status update |
+
+List parameters include scope (all, active or history), status, q, page and limit. A status update sends JSON containing the observed state in `from` and the desired state in `status`. A rejection also requires `reason` of up to 240 characters. Only include information suitable for the customer.
+
+| Current state | Available next states |
+| --- | --- |
+| PENDING | APPROVED, REJECTED |
+| APPROVED | READY, REJECTED |
+| READY | COLLECTED |
+| COLLECTED or REJECTED | None |
+
+The database checks the previous state in the same write that appends the event and changes the status. An outdated request returns 409. Orders belonging to another shop return 404. Expired or missing files return 410 when previewing or approving. An expired pending order can still be rejected with an explanation.
+
+## Verification commands
+
+For the full regression suite, run `npm.cmd run check` from the project root. For the dashboard alone, run `npm.cmd run test:dashboard` and `npm.cmd run test:dashboard:browser`.
+
+Integration tests use a generated printpilot_dashboard_test_ database on the local MongoDB instance and a temporary folder. Focused browser tests use simulated responses. The full browser suite also exercises a real customer and owner workflow using an isolated server on port 5187, a temporary database and temporary PDF storage.
+
+## Current limits
+
+- Use **Refresh** or reopen a dashboard view to load newly submitted orders.
+- Mark an order ready manually when the physical printout is ready.
+- Document expiry remains tied to the original upload time. Metadata and the activity timeline remain after PDF cleanup.
+- The dashboard does not provide price editing, payments, bulk processing or branching shop roles.

@@ -1,0 +1,110 @@
+.owner-link,
+.owner-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--blue);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.owner-link {
+  order: 2;
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  margin-left: 12px;
+}
+.owner-link + .shop {
+  margin-left: auto;
+}
+.owner-link:hover,
+.owner-back:hover {
+  text-decoration: underline;
+}
+main.owner-portal {
+  max-width: 450px;
+}
+.owner-portal .owner-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  color: var(--blue);
+  background: #ecf2ff;
+  margin-bottom: 16px;
+}
+.owner-portal h1 {
+  font-size: 26px;
+  letter-spacing: -0.8px;
+  margin-bottom: 6px;
+}
+.owner-portal p,
+.owner-portal small {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.owner-portal form {
+  display: grid;
+  gap: 17px;
+  margin-top: 22px;
+}
+.owner-portal label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.owner-portal input {
+  background: white;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 7px 0 0;
+  font-family: inherit;
+  padding: 12px;
+  font-size: 16px;
+}
+.owner-portal :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.owner-portal small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 5px;
+}
+.owner-portal .password-field {
+  position: relative;
+}
+.password-field input {
+  padding-right: 44px;
+}
+.password-field button {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.owner-portal [role="alert"] {
+  color: #a33220;
+  margin: 8px 0;
+}
+.owner-portal [role="status"] {
+  color: #116248;
+  margin-top: 8px;
+}
+.owner-portal .switch-mode {
+  margin-top: 13px;
+  color: var(--blue);
+}
+@media (max-width: 600px) {
+  .owner-link + .shop {
+    display: none;
+  }
+  .owner-link,
+  .owner-back {
+    font-size: 13px;
+  }
+}

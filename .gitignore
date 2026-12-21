@@ -10,3 +10,12 @@ local-print-test/
 dist/
 coverage/
 *.log
+.github/modernize/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+__pycache__/
+playwright-report/
+test-results/
+*.pdf
