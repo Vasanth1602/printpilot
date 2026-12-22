@@ -27,6 +27,7 @@ test("customer and shopkeeper share a complete order lifecycle", async ({
 
   try {
     await owner.goto("/#shopkeeper");
+    await expect(owner).toHaveTitle("PrintPilot · Shopkeeper");
     await click(owner, "Set up owner account");
     const password = randomBytes(20).toString("hex");
     for (const [field, value] of Object.entries({
@@ -39,6 +40,7 @@ test("customer and shopkeeper share a complete order lifecycle", async ({
       await owner.getByLabel(field, { exact: true }).fill(value);
     await click(owner, "Create owner account");
     await expect(owner.getByText("Live updates on")).toBeVisible();
+    await expect(owner).toHaveTitle("PrintPilot · Dashboard");
     await expect(owner.getByLabel("Pending orders")).toHaveText("0");
 
     await page.goto("/");
@@ -67,6 +69,20 @@ test("customer and shopkeeper share a complete order lifecycle", async ({
     const reference = page.locator(".reference");
     await expect(reference).toHaveText(/^PP-[0-9A-F]{10}$/);
     const number = await reference.innerText();
+    await expect(page).toHaveTitle("PrintPilot · Order status");
+    // Keep the machine's clipboard untouched and assert the private URL stays out.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText(value) {
+            window.copiedText = value;
+          },
+        },
+      });
+    });
+    await click(page, "Copy order number");
+    await expect(page.getByText("Order number copied.")).toBeVisible();
+    expect(await page.evaluate(() => window.copiedText)).toBe(number);
     expect(number).toBe(savedReference);
     expect(submissions).toBe(1);
     expect(

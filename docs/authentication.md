@@ -55,6 +55,8 @@ docker compose exec mongo mongosh printpilot --quiet --eval 'db.shopkeepers.find
 
 ## Local demo limits
 
+See [sessions and live updates](limitations.md#sessions-and-live-updates) for the implications of using one owner account across devices and the proposed approach for multiple employees.
+
 - Use the same hostname when testing. Cookies from 127.0.0.1 are separate from localhost.
 - If sign-in returns 503, check .env, restart the development server and visit [database health](http://127.0.0.1:5173/api/health/db). Quote-only browsing does not require secrets.
 - The setup code is not a password reset code. Password recovery, additional employees and multiple shops are outside this demo. Use a disposable demo credential you can remember.

@@ -4,6 +4,8 @@ PrintPilot serves one shop. Sign in on the shop computer and open **Settings**. 
 
 ## Test phone ordering on Windows
 
+The QR code is a link to the running customer page. Scanning it does not create an internet connection to the shop. See [where the demo works](limitations.md#where-the-demo-works) for mobile data, guest Wi-Fi and address changes.
+
 Use only a trusted private Wi-Fi network and synthetic PDFs. This temporary HTTP demo allows anyone who can reach the customer port to submit orders. Do not forward the port to the internet. The regular dev server remains local.
 
 1. Stop the previous server with Ctrl+C. Connect the phone and computer to the same Wi-Fi. Start Docker Desktop.

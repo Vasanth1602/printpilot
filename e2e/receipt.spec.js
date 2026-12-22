@@ -52,6 +52,8 @@ const click = (page, name) =>
 const stored = (page) => page.evaluate((k) => sessionStorage.getItem(k), key);
 async function seed(page, value = saved) {
   await page.goto("/");
+  // Seed the next navigation only after the current quote has read storage.
+  await expect(page.getByText("Choose PDF")).toBeVisible();
   await page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [key, value]);
 }
 async function placeSample(page) {

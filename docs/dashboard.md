@@ -109,6 +109,8 @@ The owner API uses `POST /api/shopkeeper/orders/:reference/print-attempts` for r
 
 ## Current limits
 
+See [printing and pickup](limitations.md#printing-and-pickup) for the limits of virtual printer testing and [sessions and live updates](limitations.md#sessions-and-live-updates) for recovery when a view falls behind.
+
 - Connected dialogs refresh on shop notifications. If disconnected or a write conflicts, reopen the order to check its latest state.
 - Mark an order ready manually when the physical printout is ready.
 - Document expiry remains tied to the original upload time. Metadata and the activity timeline remain after PDF cleanup.

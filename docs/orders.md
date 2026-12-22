@@ -80,6 +80,8 @@ Closing the tab or clearing browser storage can prevent recovery. Keep receipt l
 
 ## Storage and limits
 
+See [orders, privacy and storage](limitations.md#orders-privacy-and-storage) for the impact on unfinished jobs, recovery after a crash and proposed safeguards.
+
 - This is a local, single-shop demo. The Compose database has no credentials and binds only to loopback. Use synthetic data. Do not expose the services publicly.
 - MongoDB holds metadata, including the original display filename, print settings, price, timestamps and token digest. No public endpoint lists orders or serves the PDF.
 - PDF files use generated filenames in `%USERPROFILE%\.printpilot\uploads` by default. Keep any custom storage directory private and outside served folders.

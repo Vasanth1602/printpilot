@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { createPendingOrder } from "./pendingOrder.js";
-import { ArrowRight, Clock3, Printer, RefreshCw } from "lucide-react";
+import { ArrowRight, Clock3, Copy, Printer, RefreshCw } from "lucide-react";
 import "./orders.css";
 import { money } from "./format.js";
 import { useLiveOrders } from "./useLiveOrders.js";
@@ -215,6 +215,15 @@ export function PlaceOrder({ file, settings, onDone, total }) {
 }
 
 function Receipt({ token }) {
+  const [copyMessage, setCopyMessage] = useState("");
+  async function copyNumber() {
+    try {
+      await navigator.clipboard.writeText(order.orderNumber);
+      setCopyMessage("Order number copied.");
+    } catch {
+      setCopyMessage("Select the order number above to copy it manually.");
+    }
+  }
   const { shop } = useShop();
   const [order, setOrder] = useState(null);
   const [error, setError] = useState("");
@@ -265,7 +274,13 @@ function Receipt({ token }) {
                 {receiptLabels[order.status] ?? order.status}
               </div>
               <h1>Order received</h1>
-              <p className="reference">{order.orderNumber}</p>
+              <div className="receipt-number">
+                <span className="reference">{order.orderNumber}</span>
+                <button onClick={copyNumber} aria-label="Copy order number">
+                  <Copy /> Copy
+                </button>
+              </div>
+              <span aria-live="polite">{copyMessage}</span>
               <p>{live.label}</p>
               {live.retry && (
                 <button onClick={live.retry}>Reconnect live updates</button>
@@ -322,6 +337,12 @@ function Receipt({ token }) {
 export function OrderFlow({ children }) {
   const [order] = useState(createPendingOrder);
   const [hash, setHash] = useState(window.location.hash);
+  useEffect(() => {
+    let title = "Print quote";
+    if (!customerOnly && hash === "#shopkeeper") title = "Shopkeeper";
+    if (hash.startsWith("#order/")) title = "Order status";
+    document.title = "PrintPilot · " + title;
+  }, [hash]);
   useEffect(() => {
     if (order.token && hash === "#order/" + order.token)
       order.clear(order.token);
