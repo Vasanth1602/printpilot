@@ -12,9 +12,33 @@ function encodePdf(bytes) {
   });
 }
 
-export async function sendVirtualPrint(reference) {
+export async function sendVirtualPrint(reference, reservation) {
   const { default: qz } = await import("qz-tray");
-  return submitJob(qz, reference, ordersApi, encodePdf);
+  return submitJob(
+    qz,
+    reference,
+    ordersApi,
+    encodePdf,
+    convertMono,
+    reservation,
+  );
+}
+
+async function report(request, path, state) {
+  // Only the result write is safe to retry. Never repeat qz.print here.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await request(path, {
+        update: { state },
+        signal: AbortSignal.timeout(10000),
+      });
+    } catch (err) {
+      if (err.status && err.status < 500) throw err;
+    }
+  }
+  throw new Error(
+    "Could not save the print result. Check the queue and reopen the order before deciding what to do.",
+  );
 }
 
 async function convertMono(bytes, pages) {
@@ -28,6 +52,7 @@ export async function submitJob(
   request,
   encode,
   convert = convertMono,
+  reservation = { count: 0, intent: "initial", confirmed: false },
 ) {
   const connect = !qz.websocket.isActive();
   if (connect) {
@@ -56,8 +81,9 @@ export async function submitJob(
       document: true,
     });
     const { copies, duplex, mode } = order.settings;
+    const id = crypto.randomUUID();
     const config = qz.configs.create(target, {
-      jobName: "PrintPilot " + reference,
+      jobName: "PrintPilot " + reference + " " + id.slice(0, 8),
       units: "mm",
       size: { width: 210, height: 297 },
       copies,
@@ -68,6 +94,24 @@ export async function submitJob(
     const mono = mode === "mono";
     // Mono conversion already extracts the requested pages, in document order.
     const data = await encode(mono ? await convert(pdf, pages) : pdf);
+    const path = "/" + reference + "/print-attempts";
+    const resultPath = path + "/" + id;
+    const grant = await request(path, {
+      method: "POST",
+      update: { ...reservation, id },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (grant.granted !== true || grant.id !== id)
+      throw new Error("No new print permission. Check the print history.");
+    if (
+      !(Date.parse(grant.dispatchBy) > Date.now()) ||
+      !qz.websocket.isActive()
+    ) {
+      await report(request, resultPath, "failed_before_dispatch");
+      throw new Error(
+        "The print permission expired or QZ disconnected before sending.",
+      );
+    }
     try {
       await qz.print(config, [
         {
@@ -79,10 +123,12 @@ export async function submitJob(
         },
       ]);
     } catch {
+      await report(request, resultPath, "uncertain");
       throw new Error(
         "Submission could not be confirmed. Check the print queue before retrying.",
       );
     }
+    await report(request, resultPath, "submitted");
   } finally {
     if (connect && qz.websocket.isActive())
       await qz.websocket.disconnect().catch(() => {});

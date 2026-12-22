@@ -2,6 +2,7 @@ import express from "express";
 import cookieParser from "cookie-parser";
 import { z } from "zod";
 import { database } from "../database.js";
+import { installPrintRoutes, noPendingPrint } from "./printing.js";
 import { shopSchema } from "../../shared/shop.js";
 import {
   requireLocalForm,
@@ -94,6 +95,8 @@ router.get("/orders/:reference", (_req, res) => {
   res.json(ownerDetails(res.locals.order));
 });
 
+installPrintRoutes(router);
+
 const missingDocument = "The PDF has expired or is no longer available.";
 
 function expired(document) {
@@ -156,6 +159,7 @@ router.patch(
     // Compare the prior state in the write itself. Two tabs cannot both
     // approve the same order or silently overwrite a rejection.
     const filter = { _id: order._id, shop: owner.shop, status: from };
+    if (from === "APPROVED") Object.assign(filter, noPendingPrint);
     if (status === "APPROVED") {
       if (
         expired(order.document) ||
@@ -169,6 +173,7 @@ router.patch(
     const { Order } = await database();
     const update =
       status === "REJECTED" ? { status, rejectionReason: reason } : { status };
+    if (status === "APPROVED") update.printAttempts = [];
     const updated = await Order.findOneAndUpdate(
       filter,
       {

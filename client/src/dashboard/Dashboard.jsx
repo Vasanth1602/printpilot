@@ -460,6 +460,7 @@ export default function Dashboard({ owner, onSignedOut, logout }) {
         <OrderDetails
           key={selected}
           reference={selected}
+          revision={refresh}
           onExpired={expired}
           onClose={() => setSelected("")}
           onRefresh={refreshList}

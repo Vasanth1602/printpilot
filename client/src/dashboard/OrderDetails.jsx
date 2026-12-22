@@ -4,6 +4,8 @@ import { orderLabels, transitions } from "../../../shared/order-status.js";
 import { money, shortDate, time } from "../format.js";
 import { ordersApi } from "./orders.js";
 import { sendVirtualPrint } from "./print.js";
+import PrintPanel from "./PrintPanel.jsx";
+import { nextPrint } from "../../../shared/printing.js";
 import { closePdf, openPdf, PdfPage } from "../PdfPage.jsx";
 
 export function Status({ value }) {
@@ -104,10 +106,11 @@ const actions = {
   COLLECTED: "Mark collected",
 };
 
-function Details({ order, change, locked, print, printState }) {
+function Details({ order, change, locked, print }) {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const { document, settings, pricing, status } = order;
+  const blocked = !nextPrint(order.printAttempts);
   const options = transitions[status] || [];
   const advance = options.find((value) => value !== "REJECTED");
   return (
@@ -182,7 +185,7 @@ function Details({ order, change, locked, print, printState }) {
             <button
               className="reject"
               type="submit"
-              disabled={locked || !reason.trim()}
+              disabled={locked || blocked || !reason.trim()}
             >
               Confirm rejection
             </button>
@@ -197,31 +200,13 @@ function Details({ order, change, locked, print, printState }) {
                 : "Approval records your decision. It does not start printing."}
             </p>
           )}
-          {status === "APPROVED" && (
-            <>
-              <div className="detail-actions">
-                <button
-                  disabled={locked || document.expired || printState === "sent"}
-                  onClick={print}
-                >
-                  {printState === "sending" ? "Sending…" : "Print to PDF"}
-                </button>
-              </div>
-              <p role="status">
-                {document.expired
-                  ? "The PDF has expired."
-                  : printState === "sent"
-                    ? "Sent to Microsoft Print to PDF. Save and verify the output before marking ready."
-                    : "QZ Tray uses Microsoft Print to PDF with the settings above. Mark ready only after checking the output."}
-              </p>
-            </>
-          )}
+          <PrintPanel order={order} locked={locked} run={print} />
           {status === "READY" && (
             <p>
               Confirm collection after handing the printout to the customer.
             </p>
           )}
-          {options.length > 0 && (
+          {!blocked && options.length > 0 && (
             <div className="detail-actions">
               {options.includes("REJECTED") && (
                 <button
@@ -253,6 +238,7 @@ function Details({ order, change, locked, print, printState }) {
 
 export default function OrderDetails({
   reference,
+  revision,
   onClose,
   onUpdated,
   onExpired,
@@ -262,15 +248,22 @@ export default function OrderDetails({
   const [order, setOrder] = useState(null);
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
-  const [printState, setPrintState] = useState("idle");
+  const printing = useRef(false);
+  const [reload, setReload] = useState(0);
   const [error, setError] = useState("");
 
   useEffect(() => {
     const element = dialog.current;
     element.showModal();
+    return () => element.close();
+  }, []);
+
+  useEffect(() => {
     const controller = new AbortController();
     ordersApi("/" + reference, { signal: controller.signal })
-      .then(setOrder)
+      .then((result) => {
+        if (!controller.signal.aborted) setOrder(result);
+      })
       .catch((err) => {
         if (controller.signal.aborted) return;
         if (err.status === 401) onExpired();
@@ -278,23 +271,37 @@ export default function OrderDetails({
       });
     return () => {
       controller.abort();
-      element.close();
     };
-  }, [reference, onExpired]);
+  }, [reference, onExpired, revision, reload]);
 
-  async function print() {
-    if (busy || stale || printState !== "idle") return;
+  const active = order?.printAttempts?.at(-1);
+  useEffect(() => {
+    if (active?.state !== "reserved") return;
+    const timer = setTimeout(
+      () => setReload((n) => n + 1),
+      Math.max(1000, Date.parse(active.dispatchBy) - Date.now() + 250),
+    );
+    return () => clearTimeout(timer);
+  }, [active]);
+
+  async function print(action) {
+    if (busy || stale || printing.current) return;
+    printing.current = true;
     setBusy(true);
     setError("");
-    setPrintState("sending");
     try {
-      await sendVirtualPrint(reference);
-      setPrintState("sent");
+      if (action.state)
+        await ordersApi("/" + reference + "/print-attempts/" + action.id, {
+          update: { state: action.state },
+          signal: AbortSignal.timeout(10000),
+        });
+      else await sendVirtualPrint(reference, action);
     } catch (err) {
       if (err.status === 401) return onExpired();
-      setPrintState("idle");
       setError(err.message);
     } finally {
+      printing.current = false;
+      setReload((n) => n + 1);
       setBusy(false);
     }
   }
@@ -345,7 +352,6 @@ export default function OrderDetails({
             change={change}
             locked={busy || stale}
             print={print}
-            printState={printState}
           />
         </div>
       ) : (

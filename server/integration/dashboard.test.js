@@ -1,4 +1,5 @@
 import { after, before, beforeEach, test } from "node:test";
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -77,6 +78,141 @@ function customer(order) {
     .get("/api/orders/receipt")
     .set("X-Order-Token", order.token);
 }
+
+const printPath = (o) => o.endpoint + "/print-attempts";
+const grant = (
+  o,
+  id = randomUUID(),
+  count = 0,
+  intent = "initial",
+  confirmed = false,
+) => owner.post(printPath(o)).send({ id, intent, count, confirmed });
+const report = (o, id, state) =>
+  owner.patch(printPath(o) + "/" + id).send({ state });
+async function approved() {
+  const o = await place();
+  await change(o, "PENDING", "APPROVED").expect(200);
+  return o;
+}
+
+test("one fresh grant for competing prints and confirmed reprints, no customer history", async () => {
+  const o = await approved();
+  const results = await Promise.all([grant(o), grant(o)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+  const id = results.find((r) => r.status === 201).body.id;
+  assert.equal((await grant(o, id).expect(200)).body.granted, false);
+  await change(o, "APPROVED", "READY").expect(409);
+  await change(o, "APPROVED", "REJECTED", "Closed").expect(409);
+  await report(o, id, "submitted").expect(200);
+  await report(o, id, "submitted").expect(200);
+  await grant(o, randomUUID(), 1, "reprint").expect(409);
+  const pair = await Promise.all([
+    grant(o, randomUUID(), 1, "reprint", true),
+    grant(o, randomUUID(), 1, "reprint", true),
+  ]);
+  assert.deepEqual(pair.map((r) => r.status).sort(), [201, 409]);
+  await report(o, id, "uncertain").expect(409);
+  const details = (await owner.get(o.endpoint)).body;
+  assert.equal(details.attemptCount, 2);
+  assert.equal(details.status, "APPROVED");
+  assert.equal(details.printAttempts[1].state, "reserved");
+  assert.equal((await customer(o)).body.printAttempts, undefined);
+});
+
+test("an abandoned reservation blocks until checked and late reports cannot undo resolution", async () => {
+  const o = await approved();
+  const id = randomUUID();
+  await grant(o, id).expect(201);
+  await report(o, id, "cleared_for_retry").expect(409);
+  await db.Order.updateOne(
+    { orderNumber: o.reference },
+    { $set: { "printAttempts.0.dispatchBy": new Date(0) } },
+  );
+  assert.equal(
+    (await owner.get(o.endpoint)).body.printAttempts[0].state,
+    "uncertain",
+  );
+  await change(o, "APPROVED", "READY").expect(409);
+  await grant(o, randomUUID(), 1, "retry", true).expect(409);
+  await report(o, id, "cleared_for_retry").expect(200);
+  await report(o, id, "submitted").expect(409);
+  const retry = randomUUID();
+  await grant(o, retry, 1, "retry", true).expect(201);
+  await report(o, retry, "uncertain").expect(200);
+  await report(o, retry, "verified_sent").expect(200);
+  await change(o, "APPROVED", "READY").expect(200);
+});
+
+test("owner access, PDF availability and legacy approval confirmation are enforced", async () => {
+  const o = await place();
+  await request(app)
+    .post(printPath(o))
+    .set("X-Order-Token", o.token)
+    .send({})
+    .expect(401);
+  await request(app)
+    .patch(printPath(o) + "/" + randomUUID())
+    .send({})
+    .expect(401);
+  await grant(o).expect(409);
+  await change(o, "PENDING", "APPROVED").expect(200);
+  const filter = { orderNumber: o.reference };
+  await db.Order.updateOne(filter, { $unset: { printAttempts: 1 } });
+  await grant(o).expect(409);
+  const id = randomUUID();
+  await grant(o, id, 0, "initial", true).expect(201);
+  await report(o, id, "failed_before_dispatch").expect(200);
+  await db.Order.updateOne(filter, {
+    $set: { "document.expiresAt": new Date(0) },
+  });
+  await grant(o, randomUUID(), 1, "retry", true).expect(410);
+  await db.Order.updateOne(filter, { $set: { shop: "other" } });
+  await grant(o).expect(404);
+});
+
+test("missing and removed documents cannot be reserved", async () => {
+  const o = await approved();
+  const filter = { orderNumber: o.reference };
+  await db.Order.updateOne(filter, {
+    $set: { "document.removedAt": new Date() },
+  });
+  await grant(o).expect(410);
+  await db.Order.updateOne(filter, {
+    $unset: { "document.removedAt": 1 },
+    $set: { "document.storageKey": randomUUID() + ".pdf" },
+  });
+  await grant(o).expect(410);
+  assert.equal((await owner.get(o.endpoint)).body.attemptCount, 0);
+});
+
+test("a late success can reconcile uncertainty before an owner decision", async () => {
+  const o = await approved();
+  const id = randomUUID();
+  const results = await Promise.all([grant(o, id), grant(o, id)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 201]);
+  assert.equal(results.filter((r) => r.body.granted).length, 1);
+  await report(o, id, "uncertain").expect(200);
+  await report(o, id, "submitted").expect(200);
+  await report(o, id, "cleared_for_retry").expect(409);
+  assert.equal((await owner.get(o.endpoint)).body.attemptCount, 1);
+});
+
+test("reservation races safely against readiness and rejection", async () => {
+  for (const status of ["READY", "REJECTED"]) {
+    const o = await approved();
+    const results = await Promise.all([
+      grant(o),
+      change(
+        o,
+        "APPROVED",
+        status,
+        status === "REJECTED" ? "closed" : undefined,
+      ),
+    ]);
+    assert.equal(results.filter((r) => r.status === 409).length, 1);
+    assert.equal(results.filter((r) => r.ok).length, 1);
+  }
+});
 
 test("shop configuration is owner-only and cannot change old order prices", async () => {
   const endpoint = "/api/shopkeeper/settings";

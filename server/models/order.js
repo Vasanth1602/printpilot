@@ -1,4 +1,5 @@
 import { Schema } from "mongoose";
+import { printStates } from "../../shared/printing.js";
 import { maxBytes, maxPages } from "../../shared/quote.js";
 import { orderStatuses } from "../../shared/order-status.js";
 
@@ -20,6 +21,28 @@ const orderSchema = new Schema(
       required: true,
     },
     rejectionReason: { type: String, maxlength: 240 },
+    printAttempts: {
+      default: undefined,
+      type: [
+        {
+          _id: false,
+          id: { type: String, required: true },
+          intent: {
+            type: String,
+            enum: ["initial", "retry", "reprint"],
+            required: true,
+          },
+          state: { type: String, enum: printStates, required: true },
+          reservedAt: { type: Date, required: true },
+          dispatchBy: { type: Date, required: true },
+          reservedBy: { type: Schema.Types.ObjectId, required: true },
+          updatedAt: Date,
+          submittedAt: Date,
+          resolvedAt: Date,
+          resolvedBy: Schema.Types.ObjectId,
+        },
+      ],
+    },
     statusHistory: [
       {
         _id: false,

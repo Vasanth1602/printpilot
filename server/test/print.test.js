@@ -17,18 +17,35 @@ function fixture() {
     configs: { create: (name, options) => ({ name, options }) },
     print: async (config, data) => jobs.push({ config, data }),
   };
-  const run = () =>
+  const reports = [];
+  const adapter = {
+    reserve: async ({ id }) => ({
+      id,
+      granted: true,
+      dispatchBy: new Date(Date.now() + 30000).toISOString(),
+    }),
+    report: async () => {},
+  };
+  const run = (convert) =>
     submitJob(
       qz,
       "PP-123456789A",
-      async (path) => (path.endsWith("/document") ? "sample" : order),
-      (value) => Buffer.from(value).toString("base64"),
-      (value, pages) => {
-        assert.deepEqual(pages, [2, 4, 5]);
-        return value;
+      async (path, options) => {
+        if (options?.method === "POST") return adapter.reserve(options.update);
+        if (options?.update) {
+          reports.push(options.update.state);
+          return adapter.report();
+        }
+        return path.endsWith("/document") ? "sample" : order;
       },
+      (value) => Buffer.from(value).toString("base64"),
+      convert ??
+        ((value, pages) => {
+          assert.deepEqual(pages, [2, 4, 5]);
+          return value;
+        }),
     );
-  return { order, qz, jobs, run };
+  return { order, qz, jobs, run, adapter, reports };
 }
 
 test("virtual job uses the selected pages and verified A4 print settings", async () => {
@@ -69,7 +86,7 @@ test("virtual printing refuses a different printer, expired PDF or stale approva
 });
 
 test("a failed submission never retries automatically", async () => {
-  const { qz, run } = fixture();
+  const { qz, run, reports } = fixture();
   let attempts = 0;
   qz.print = async () => {
     attempts++;
@@ -77,4 +94,58 @@ test("a failed submission never retries automatically", async () => {
   };
   await assert.rejects(run, /Check the print queue/);
   assert.equal(attempts, 1);
+  assert.deepEqual(reports, ["uncertain"]);
+});
+
+test("lost or replayed permission cannot print", async () => {
+  const { adapter, run, jobs } = fixture();
+  adapter.reserve = async () => {
+    throw new Error("lost");
+  };
+  await assert.rejects(run, /lost/);
+  adapter.reserve = async ({ id }) => ({ id, granted: false });
+  await assert.rejects(run, /No new print/);
+  assert.equal(jobs.length, 0);
+});
+test("expired permission records failure before dispatch", async () => {
+  const { adapter, run, jobs, reports } = fixture();
+  adapter.reserve = async ({ id }) => ({
+    id,
+    granted: true,
+    dispatchBy: new Date(0).toISOString(),
+  });
+  await assert.rejects(run, /expired/);
+  assert.equal(jobs.length, 0);
+  assert.deepEqual(reports, ["failed_before_dispatch"]);
+});
+test("lost outcome response retries only the report", async () => {
+  const { adapter, run, jobs, reports } = fixture();
+  adapter.report = async () => {
+    if (reports.length === 1) throw new Error("lost");
+  };
+  await run();
+  assert.equal(jobs.length, 1);
+  assert.deepEqual(reports, ["submitted", "submitted"]);
+});
+test("QZ offline and conversion failure do not reserve", async () => {
+  const { adapter, run, qz, jobs } = fixture();
+  let attempts = 0;
+  adapter.reserve = async () => {
+    attempts++;
+  };
+  qz.websocket.isActive = () => false;
+  qz.websocket.connect = async () => {
+    throw new Error("denied");
+  };
+  await assert.rejects(run, /Start QZ/);
+  qz.websocket.isActive = () => true;
+  await assert.rejects(
+    () =>
+      run(async () => {
+        throw new Error("conversion failed");
+      }),
+    /conversion failed/,
+  );
+  assert.equal(attempts, 0);
+  assert.equal(jobs.length, 0);
 });

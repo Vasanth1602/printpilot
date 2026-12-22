@@ -1,12 +1,12 @@
 export async function ordersApi(
   path,
-  { signal, update, document = false } = {},
+  { signal, update, document = false, method = update ? "PATCH" : "GET" } = {},
 ) {
   const response = await fetch("/api/shopkeeper/orders" + path, {
     credentials: "same-origin",
     cache: "no-store",
     signal,
-    method: update ? "PATCH" : "GET",
+    method,
     headers: update ? { "Content-Type": "application/json" } : {},
     body: update ? JSON.stringify(update) : undefined,
   });
@@ -18,5 +18,8 @@ export async function ordersApi(
     error.status = response.status;
     throw error;
   }
-  return document ? response.arrayBuffer() : response.json();
+  if (document) return response.arrayBuffer();
+  const data = await response.json();
+  if (method === "POST" && response.status !== 201) data.granted = false;
+  return data;
 }

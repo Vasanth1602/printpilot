@@ -90,11 +90,22 @@ The original print test preserved the colour patches despite the B&W setting. Af
 
 The adapter sends A4 size, colour mode, copies and duplex to QZ. For colour jobs it sends the original file with the selected page range. Microsoft Print to PDF can ignore grayscale settings, so for B&W jobs the browser creates a separate 200 dpi grayscale PDF containing only the requested pages. The original file stays unchanged. Rasterized text in the print copy is no longer selectable. Large image-heavy files may take longer and use more memory.
 
-The PDF check cannot verify actual sheet handling or physical copies. A successful QZ submission does not confirm the file was saved. The app prevents a second submission in the same open dialog, but reopening the order or printing from another tab can send a duplicate. Check the queue before retrying.
+The PDF check cannot verify actual sheet handling or physical copies. A successful QZ submission does not confirm the file was saved.
+
+### Print history and recovery
+
+Open an approved order to see the attempt count, short job IDs, outcomes and timestamps. Print history is visible only to the owner. Reload existing dashboard tabs after upgrading. Orders approved before tracking began require confirmation because there may already be a printout.
+
+1. **Print to PDF** prepares the document, then reserves one attempt in MongoDB. Preparation errors do not consume a reservation. A second tab cannot reserve the same attempt or mark the order ready or rejected while a job is unresolved.
+2. **Sent to QZ Tray** means QZ accepted the request. Check the output before selecting **Mark ready**. **Reprint** requires confirmation and starts a separate job.
+3. **Needs verification** means the result is unknown. A reservation has a 30-second dispatch window, shortened if the PDF expires sooner. Expiry never automatically unlocks the job. Check the original browser, pending prompts, queue and saved files. A QZ prompt may remain open after the deadline.
+4. Choose **Verify sent** if the job reached the queue or produced output. Choose **Clear for retry** only when sure there is no output and no job or prompt still pending. This records the decision without printing. A separate confirmed **Retry print** starts the next attempt. If unsure, leave the job blocked.
+
+The owner API uses `POST /api/shopkeeper/orders/:reference/print-attempts` for reservations. Only a fresh 201 grant authorizes a QZ call. Repeating a reservation returns no new permission. The corresponding `PATCH /api/shopkeeper/orders/:reference/print-attempts/:id` records the result or manual decision. Retrying a result write never calls QZ. MongoDB and the Windows print queue cannot commit together, so physical printing cannot be guaranteed exactly once.
 
 ## Current limits
 
-- A detail dialog keeps the version you opened. If another tab changes the order, close and reopen the dialog. The API rejects conflicting writes.
+- Connected dialogs refresh on shop notifications. If disconnected or a write conflicts, reopen the order to check its latest state.
 - Mark an order ready manually when the physical printout is ready.
 - Document expiry remains tied to the original upload time. Metadata and the activity timeline remain after PDF cleanup.
 - The dashboard supports a single owner. Payments, bulk processing and employee roles are outside this demo.

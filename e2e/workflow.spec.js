@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 // Two independent browser sessions use the real API, cookies and temporary MongoDB.
 test("customer and shopkeeper share a complete order lifecycle", async ({
@@ -8,10 +8,11 @@ test("customer and shopkeeper share a complete order lifecycle", async ({
   baseURL,
 }) => {
   test.setTimeout(60000);
-  const owner = await browser.newPage({
+  const ownerContext = await browser.newContext({
     baseURL,
     viewport: { width: 1410, height: 870 },
   });
+  const owner = await ownerContext.newPage();
   const click = (tab, name) =>
     tab.getByRole("button", { name, exact: true }).click();
   const screenshot = async (tab, name) => {
@@ -88,6 +89,39 @@ test("customer and shopkeeper share a complete order lifecycle", async ({
     await expect(page.getByText("Approved by the shop")).toBeVisible();
     await expect(owner.locator(".order-table .state-APPROVED")).toBeVisible();
     await click(owner, view);
+    // A second tab sharing the owner's session reserves without invoking QZ.
+    await expect(
+      owner.getByRole("button", { name: "Print to PDF" }),
+    ).toBeVisible();
+    const peer = await ownerContext.newPage();
+    await peer.goto("/#shopkeeper");
+    await expect(peer.getByText("Live updates on")).toBeVisible();
+    await click(peer, view);
+    const attempts = "/api/shopkeeper/orders/" + number + "/print-attempts";
+    const id = randomUUID();
+    const grant = await peer.request.post(attempts, {
+      data: { id, intent: "initial", count: 0 },
+    });
+    expect(grant.status()).toBe(201);
+    await expect(peer.getByText(/Awaiting QZ result/)).toBeVisible();
+    await expect(
+      owner.getByText("Awaiting QZ result", { exact: false }),
+    ).toBeVisible();
+    await expect(owner.getByRole("button", { name: "Mark ready" })).toHaveCount(
+      0,
+    );
+    const report = await peer.request.patch(attempts + "/" + id, {
+      data: { state: "uncertain" },
+    });
+    expect(report.status()).toBe(200);
+    await peer.close();
+    await expect(
+      owner.getByRole("button", { name: "Clear for retry" }),
+    ).toBeVisible();
+    owner.once("dialog", (dialog) => dialog.accept());
+    await click(owner, "Verify sent");
+    await expect(owner.getByText(/Verified sent/)).toBeVisible();
+    await expect(page.getByText("Approved by the shop")).toBeVisible();
     await click(owner, "Mark ready");
     await expect(owner.locator(".order-table .state-READY")).toBeVisible();
     await expect(page.getByText("Ready for collection")).toBeVisible();
@@ -111,6 +145,6 @@ test("customer and shopkeeper share a complete order lifecycle", async ({
     await click(owner, "Sign out");
     await expect(owner.getByText("Signed out.")).toBeVisible();
   } finally {
-    await owner.close();
+    await ownerContext.close();
   }
 });

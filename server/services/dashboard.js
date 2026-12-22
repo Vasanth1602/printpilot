@@ -2,8 +2,35 @@ import { queues } from "../../shared/order-status.js";
 import { receipt } from "./orders.js";
 
 export function ownerDetails(order) {
+  const attempts = order.printAttempts ?? [];
   return {
     ...receipt(order),
+    legacyApproval: order.status === "APPROVED" && !order.printAttempts,
+    attemptCount: attempts.length,
+    printAttempts: attempts.map(
+      ({
+        id,
+        intent,
+        state,
+        reservedAt,
+        dispatchBy,
+        updatedAt,
+        submittedAt,
+        resolvedAt,
+      }) => ({
+        id,
+        intent,
+        reservedAt,
+        dispatchBy,
+        updatedAt,
+        submittedAt,
+        resolvedAt,
+        state:
+          state === "reserved" && dispatchBy <= new Date()
+            ? "uncertain"
+            : state,
+      }),
+    ),
     history: (order.statusHistory || []).map(({ from, to, at }) => ({
       from,
       to,

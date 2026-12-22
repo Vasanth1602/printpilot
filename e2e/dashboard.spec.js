@@ -25,6 +25,7 @@ async function openDashboard(page) {
       totalPaise: 800,
     },
     history: [],
+    printAttempts: [],
   };
   await page.route("**/api/auth/me", (route) =>
     route.fulfill({
@@ -43,6 +44,30 @@ async function openDashboard(page) {
   const pdf = await sample.body();
   await page.route(/\/api\/shopkeeper\/orders/, async (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/print-attempts")) {
+      const { id, intent, count, confirmed } = route.request().postDataJSON();
+      expect(count).toBe(order.printAttempts.length);
+      expect(intent).toBe(count ? "reprint" : "initial");
+      if (count) expect(confirmed).toBe(true);
+      const dispatchBy = new Date(Date.now() + 30000).toISOString();
+      order.printAttempts.push({
+        id,
+        intent,
+        state: "reserved",
+        dispatchBy,
+        updatedAt: new Date().toISOString(),
+      });
+      return route.fulfill({
+        status: 201,
+        json: { id, granted: true, dispatchBy },
+      });
+    }
+    if (url.pathname.includes("/print-attempts/")) {
+      const last = order.printAttempts.at(-1);
+      expect(url.pathname.endsWith(last.id)).toBe(true);
+      last.state = route.request().postDataJSON().state;
+      return route.fulfill({ json: last });
+    }
     if (url.pathname.endsWith("/document")) {
       return route.fulfill({ contentType: "application/pdf", body: pdf });
     }
@@ -140,10 +165,11 @@ test("B&W handoff contains only the selected grayscale pages", async ({
   await expect(page.getByLabel("Pending orders")).toHaveText("0");
   await view.click();
   await button("Print to PDF").click();
-  await expect(page.getByText(/Sent to Microsoft/)).toBeVisible({
+  await expect(page.getByText(/Sent to QZ Tray/)).toBeVisible({
     timeout: 15000,
   });
-  await expect(button("Print to PDF")).toBeDisabled();
+  await expect(button("Print to PDF")).toHaveCount(0);
+  expect(order.status).toBe("APPROVED");
   const { config, job } = await page.evaluate(() => window.testPrint);
   expect(config.options).toMatchObject({
     copies: 2,
@@ -163,6 +189,16 @@ test("B&W handoff contains only the selected grayscale pages", async ({
         .toString(),
     ).toBe("/DeviceGray");
   }
+  await page.reload();
+  await view.click();
+  await expect(page.getByText("Print attempts (1)")).toBeVisible();
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await button("Reprint").click();
+  expect(order.printAttempts).toHaveLength(1);
+  page.once("dialog", (dialog) => dialog.accept());
+  await button("Reprint").click();
+  await expect(page.getByText(/Sent to QZ Tray/)).toHaveCount(2);
+  expect(order.printAttempts).toHaveLength(2);
 });
 
 test("mobile rejection requires a reason and moves the order to history", async ({
