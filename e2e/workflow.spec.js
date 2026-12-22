@@ -49,10 +49,30 @@ test("customer and shopkeeper share a complete order lifecycle", async ({
     await expect(page.locator("output")).toHaveText("₹30");
     await screenshot(page, "quote");
     await click(page, "Review quote");
+    // Let MongoDB commit, then lose the response before the URL changes.
+    let submissions = 0;
+    let savedReference;
+    await page.route("**/api/orders", async (route) => {
+      submissions++;
+      const response = await route.fetch();
+      expect(response.status()).toBe(201);
+      savedReference = (await response.json()).orderNumber;
+      await route.abort();
+    });
     await click(page, "Place order");
+    await expect(page.getByRole("alert")).toContainText("Could not confirm");
+    expect(new URL(page.url()).hash).toBe("");
+    await page.reload();
     const reference = page.locator(".reference");
     await expect(reference).toHaveText(/^PP-[0-9A-F]{10}$/);
     const number = await reference.innerText();
+    expect(number).toBe(savedReference);
+    expect(submissions).toBe(1);
+    expect(
+      await page.evaluate(() =>
+        sessionStorage.getItem("printpilot:pending-order"),
+      ),
+    ).toBeNull();
     await page.reload();
     await expect(reference).toHaveText(number);
     await expect(page.getByText("Live updates on")).toBeVisible();

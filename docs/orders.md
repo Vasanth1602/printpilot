@@ -65,7 +65,18 @@ The settings field is JSON text, for example
 { "range": "", "mode": "mono", "duplex": true, "copies": 3 }
 ```
 
-The server derives the file's page count and price again when the order is placed. A unique index on the token digest prevents duplicate inserts. On an uncertain response, retry from the same review dialog. Opening a new quote generates a separate token.
+The server derives the file's page count and price again when the order is placed. A unique index on the token digest prevents duplicate inserts for retries using the same token.
+
+## Recover an interrupted submission
+
+When you select **Place order**, the browser keeps only the private submission token in session storage. It never saves the PDF or print settings there. If the response is lost, retry in the same tab. A reload checks for a saved receipt before showing the form. Recovery never submits a file automatically.
+
+- If the receipt exists, it opens automatically. A direct link to another receipt or the shopkeeper dashboard takes precedence.
+- If the order is still missing, reselect the same file and settings to retry. **Start a different order** abandons tracking after confirmation. The first request might still finish.
+- If the lookup fails, use **Check again**. If session storage is blocked, retry in the open dialog without reloading.
+- A price change requires a fresh quote. If a different submission already used this token, open the earlier receipt to check what was saved.
+
+Closing the tab or clearing browser storage can prevent recovery. Keep receipt links private.
 
 ## Storage and limits
 

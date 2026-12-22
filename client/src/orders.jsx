@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { createPendingOrder } from "./pendingOrder.js";
 import { ArrowRight, Clock3, Printer, RefreshCw } from "lucide-react";
 import "./orders.css";
 import { money } from "./format.js";
@@ -7,10 +8,12 @@ import Shopkeeper from "./Shopkeeper.jsx";
 import { useShop, customerOnly } from "./ShopContext.jsx";
 import { receiptLabels } from "../../shared/order-status.js";
 
-function newToken() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
+const PendingOrder = createContext(null);
+
+function openReceipt(order, token) {
+  if (order.token !== token) return;
+  window.location.hash = "order/" + token;
+  order.clear(token);
 }
 
 async function requestOrder(token, body, signal, total) {
@@ -25,44 +28,148 @@ async function requestOrder(token, body, signal, total) {
     cache: "no-store",
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Please retry.");
+  if (!response.ok) {
+    const error = new Error(result.error || "Please retry.");
+    error.status = response.status;
+    throw error;
+  }
+  if (!result?.orderNumber)
+    throw new Error("Could not confirm the order. Retry here.");
   return result;
+}
+
+function RecoverQuote({ order, children }) {
+  const [state, setState] = useState(order.token ? "checking" : "idle");
+  useEffect(() => {
+    if (state !== "checking") return;
+    const token = order.token;
+    const controller = new AbortController();
+    const hash = window.location.hash;
+    const active = () =>
+      !controller.signal.aborted && hash === window.location.hash;
+    const signal = AbortSignal.any([
+      controller.signal,
+      AbortSignal.timeout(10000),
+    ]);
+    requestOrder(token, undefined, signal)
+      .then(() => {
+        if (active()) openReceipt(order, token);
+      })
+      .catch((err) => {
+        if (active()) setState(err.status === 404 ? "missing" : "offline");
+      });
+    return () => controller.abort();
+  }, [order, state]);
+
+  return (
+    <PendingOrder.Provider value={order}>
+      {state !== "idle" && (
+        <section className="recovery">
+          {state === "checking" ? (
+            <p role="status">Checking your previous order…</p>
+          ) : state === "offline" ? (
+            <>
+              <p role="alert">
+                We couldn't check your last order. Check your connection before
+                trying again.
+              </p>
+              <button onClick={() => setState("checking")}>Check again</button>
+            </>
+          ) : (
+            <>
+              <p>
+                No order found yet. Reselect the same PDF and settings to retry.
+                Your previous request could still finish.
+              </p>
+              <button
+                onClick={() => {
+                  if (
+                    !window.confirm(
+                      "The previous order could still complete. Stop tracking it and start a different order?",
+                    )
+                  )
+                    return;
+                  order.clear(order.token);
+                  setState("idle");
+                }}
+              >
+                Start a different order
+              </button>
+            </>
+          )}
+        </section>
+      )}
+      {(state === "idle" || state === "missing") && children}
+    </PendingOrder.Provider>
+  );
 }
 
 export function PlaceOrder({ file, settings, onDone, total }) {
   const { refresh } = useShop();
-  // The parent remounts this component for a changed selection. A network
-  // retry of the same selection must reuse the original submission token.
-  const [token] = useState(newToken);
+  const order = useContext(PendingOrder);
+  const [conflict, setConflict] = useState(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
   async function submit(event) {
-    if (pending) return;
+    if (pending || conflict) return;
     const dialog = event.currentTarget.closest("dialog");
     const keepOpen = (e) => e.preventDefault();
     dialog.addEventListener("cancel", keepOpen);
     setPending(true);
     setError("");
+    const route = window.location.hash;
+    const { token, stored } = order.begin();
     try {
       const body = new FormData();
       body.append("document", file);
       body.append("settings", JSON.stringify(settings));
       await requestOrder(token, body, AbortSignal.timeout(30000), total);
-      // A fragment keeps the receipt secret out of normal page requests.
-      window.location.hash = "order/" + token;
+      if (dialog.isConnected && window.location.hash === route)
+        openReceipt(order, token);
     } catch (err) {
       refresh();
-      setError(
+      if (err.status === 409) {
+        setConflict({ token, message: err.message });
+        return;
+      }
+      const message =
         err.name === "TypeError" || err.name === "TimeoutError"
           ? "Could not confirm the submission. Retry here to avoid a duplicate."
-          : err.message,
+          : err.message;
+      setError(
+        stored
+          ? message
+          : message +
+              " Storage is blocked. Retry in this tab without reloading.",
       );
     } finally {
       dialog.removeEventListener("cancel", keepOpen);
       setPending(false);
     }
   }
+
+  useEffect(() => {
+    if (!conflict || conflict.found) return;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([
+      controller.signal,
+      AbortSignal.timeout(10000),
+    ]);
+    requestOrder(conflict.token, undefined, signal)
+      .then(() => {
+        if (!controller.signal.aborted)
+          setConflict({ ...conflict, found: true });
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        if (err.status === 404) {
+          setError(conflict.message);
+          setConflict(null);
+        } else setError("Could not check your earlier order.");
+      });
+    return () => controller.abort();
+  }, [conflict]);
 
   return (
     <div className="order-actions">
@@ -71,9 +178,35 @@ export function PlaceOrder({ file, settings, onDone, total }) {
         Payment is handled separately.
       </p>
       {error && <p role="alert">{error}</p>}
-      <button className="primary" onClick={submit} disabled={pending}>
-        {pending ? "Placing order…" : "Place order"} <ArrowRight />
-      </button>
+      {conflict?.found ? (
+        <>
+          <p>
+            Your earlier order was saved. The changed settings were not
+            submitted.
+          </p>
+          <button
+            className="primary"
+            onClick={() => openReceipt(order, conflict.token)}
+          >
+            Open earlier receipt
+          </button>
+        </>
+      ) : conflict ? (
+        <button
+          className="primary"
+          disabled={!error}
+          onClick={() => {
+            setError("");
+            setConflict({ ...conflict });
+          }}
+        >
+          {error ? "Check again" : "Checking earlier order…"}
+        </button>
+      ) : (
+        <button className="primary" onClick={submit} disabled={pending}>
+          {pending ? "Placing order…" : "Place order"} <ArrowRight />
+        </button>
+      )}
       <button className="quote-close" disabled={pending} onClick={onDone}>
         Done
       </button>
@@ -182,14 +315,24 @@ function Receipt({ token }) {
 }
 
 export function OrderFlow({ children }) {
+  const [order] = useState(createPendingOrder);
   const [hash, setHash] = useState(window.location.hash);
+  useEffect(() => {
+    if (order.token && hash === "#order/" + order.token)
+      order.clear(order.token);
+  }, [hash, order]);
   useEffect(() => {
     const update = () => setHash(window.location.hash);
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, []);
   if (!customerOnly && hash === "#shopkeeper") return <Shopkeeper />;
-  if (!hash.startsWith("#order/")) return children;
+  if (!hash.startsWith("#order/"))
+    return (
+      <RecoverQuote key={hash} order={order}>
+        {children}
+      </RecoverQuote>
+    );
   const token = hash.slice("#order/".length);
   if (!/^[a-f0-9]{64}$/.test(token)) {
     return (

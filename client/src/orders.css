@@ -1,3 +1,13 @@
+.recovery {
+  max-width: min(92%, 650px);
+  margin: 20px auto;
+  padding: 18px;
+  gap: 12px;
+}
+.recovery button {
+  align-self: flex-start;
+  color: var(--blue);
+}
 .quote-close {
   margin: 8px auto 0;
   width: 100%;

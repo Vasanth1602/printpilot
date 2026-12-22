@@ -1,21 +1,196 @@
 import { test, expect } from "@playwright/test";
 
-// Mock storage here. npm run test:orders separately exercises actual MongoDB writes.
+const key = "printpilot:pending-order";
+const saved = "a".repeat(64);
+const receipt = {
+  orderNumber: "PP-123456ABCD",
+  status: "PENDING",
+  document: {
+    name: "PrintPilot-sample.pdf",
+    expiresAt: "2030-01-01T12:00:00Z",
+    expired: false,
+  },
+  settings: { mode: "mono", range: "", copies: 1, duplex: false },
+  pricing: { sheets: 5, totalPaise: 1000 },
+};
+const click = (page, name) =>
+  page.getByRole("button", { name, exact: true }).click();
+const stored = (page) => page.evaluate((k) => sessionStorage.getItem(k), key);
+async function seed(page, value = saved) {
+  await page.goto("/");
+  await page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [key, value]);
+}
+async function placeSample(page) {
+  for (const name of ["Try a sample PDF", "Review quote", "Place order"])
+    await click(page, name);
+}
+
+test("missing receipt preserves the same token across reload and retry", async ({
+  page,
+}) => {
+  const tokens = [];
+  await page.route("**/api/orders", (route) => {
+    tokens.push(route.request().headers()["x-order-token"]);
+    return tokens.length === 1
+      ? route.abort()
+      : route.fulfill({ status: 201, json: receipt });
+  });
+  await page.route("**/api/orders/receipt", (route) =>
+    tokens.length === 1
+      ? route.fulfill({ status: 404, json: { error: "Not found" } })
+      : route.fulfill({ json: receipt }),
+  );
+  await page.goto("/");
+  await placeSample(page);
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect(await stored(page)).toBe(tokens[0]);
+  await page.reload();
+  await expect(page.getByText(/No order found yet/)).toBeVisible();
+  await placeSample(page);
+  await expect(page.getByText(receipt.orderNumber)).toBeVisible();
+  expect(tokens).toEqual([tokens[0], tokens[0]]);
+  expect(await stored(page)).toBeNull();
+});
+
+test("lookup outage blocks a new order until recovery succeeds", async ({
+  page,
+}) => {
+  await seed(page);
+  let offline = true;
+  await page.route("**/api/orders/receipt", (route) =>
+    offline
+      ? route.fulfill({ status: 503, json: { error: "Offline" } })
+      : route.fulfill({ json: receipt }),
+  );
+  await page.reload();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByText("Choose PDF")).toHaveCount(0);
+  expect(await stored(page)).toBe(saved);
+  offline = false;
+  await click(page, "Check again");
+  await expect(page.getByText(receipt.orderNumber)).toBeVisible();
+  expect(await stored(page)).toBeNull();
+});
+
+test("late commit with different settings offers the original receipt", async ({
+  page,
+}) => {
+  await seed(page);
+  let found = false;
+  await page.route("**/api/orders/receipt", (route) =>
+    found
+      ? route.fulfill({ json: receipt })
+      : route.fulfill({ status: 404, json: { error: "Missing" } }),
+  );
+  await page.route("**/api/orders", (route) => {
+    expect(route.request().headers()["x-order-token"]).toBe(saved);
+    found = true;
+    return route.fulfill({ status: 409, json: { error: "Different order" } });
+  });
+  await page.reload();
+  for (const name of [
+    "Try a sample PDF",
+    "Add copy",
+    "Review quote",
+    "Place order",
+    "Open earlier receipt",
+  ])
+    await click(page, name);
+  await expect(page.getByText(receipt.orderNumber)).toBeVisible();
+  expect(await stored(page)).toBeNull();
+});
+
+test("price conflict without a saved receipt keeps the price warning", async ({
+  page,
+}) => {
+  await page.route("**/api/orders", (route) =>
+    route.fulfill({ status: 409, json: { error: "Rate changed" } }),
+  );
+  await page.route("**/api/orders/receipt", (route) =>
+    route.fulfill({ status: 404, json: { error: "Missing" } }),
+  );
+  await page.goto("/");
+  await placeSample(page);
+  await expect(page.getByRole("alert")).toHaveText("Rate changed");
+});
+
+test("malformed token is discarded and direct links take priority", async ({
+  page,
+}) => {
+  const requested = [];
+  await page.route("**/api/orders/receipt", (route) => {
+    requested.push(route.request().headers()["x-order-token"]);
+    return route.fulfill({ json: receipt });
+  });
+  await seed(page, "bad");
+  await page.reload();
+  await expect(page.getByText("Choose PDF")).toBeVisible();
+  expect(await stored(page)).toBeNull();
+  await seed(page);
+  await page.goto("/#shopkeeper");
+  await page.reload();
+  await expect(page.getByText("Set up owner account")).toBeVisible();
+  expect(requested).toEqual([]);
+  const other = "b".repeat(64);
+  await page.goto("/#order/" + other);
+  await expect(page.getByText(receipt.orderNumber)).toBeVisible();
+  expect(requested.every((t) => t === other)).toBe(true);
+  expect(await stored(page)).toBe(saved);
+});
+
+test("abandoning an unresolved attempt explicitly starts a new token", async ({
+  page,
+}) => {
+  await seed(page);
+  let next;
+  await page.route("**/api/orders/receipt", (route) =>
+    next
+      ? route.fulfill({ json: receipt })
+      : route.fulfill({ status: 404, json: { error: "Missing" } }),
+  );
+  await page.route("**/api/orders", (route) => {
+    next = route.request().headers()["x-order-token"];
+    return route.fulfill({ status: 201, json: receipt });
+  });
+  await page.reload();
+  page.once("dialog", (dialog) => dialog.accept());
+  await click(page, "Start a different order");
+  expect(await stored(page)).toBeNull();
+  await placeSample(page);
+  await expect(page.getByText(receipt.orderNumber)).toBeVisible();
+  expect(next).not.toBe(saved);
+});
+
+test("blocked storage still permits an in-memory retry", async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(window, "sessionStorage", {
+      get() {
+        throw new Error("Blocked");
+      },
+    }),
+  );
+  const tokens = [];
+  await page.route("**/api/orders", (route) => {
+    tokens.push(route.request().headers()["x-order-token"]);
+    return tokens.length === 1
+      ? route.abort()
+      : route.fulfill({ json: receipt });
+  });
+  await page.route("**/api/orders/receipt", (route) =>
+    route.fulfill({ json: receipt }),
+  );
+  await page.goto("/");
+  await placeSample(page);
+  await expect(page.getByRole("alert")).toContainText("without reloading");
+  await click(page, "Place order");
+  await expect(page.getByText(receipt.orderNumber)).toBeVisible();
+  expect(tokens).toEqual([tokens[0], tokens[0]]);
+});
+
 test("retry a failed submission and reload the private receipt", async ({
   page,
 }) => {
   const attempts = [];
-  const receipt = {
-    orderNumber: "PP-123456ABCD",
-    status: "PENDING",
-    document: {
-      name: "PrintPilot-sample.pdf",
-      expiresAt: "2030-01-01T12:00:00Z",
-      expired: false,
-    },
-    settings: { mode: "mono", range: "", copies: 1, duplex: false },
-    pricing: { sheets: 5, totalPaise: 1000 },
-  };
   await page.route("**/api/orders", async (route) => {
     attempts.push(route.request().headers()["x-order-token"]);
     if (attempts.length === 1) {

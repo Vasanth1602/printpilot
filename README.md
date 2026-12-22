@@ -91,4 +91,4 @@ Tests use temporary databases on `127.0.0.1:27017` and separate PDF storage. Pla
 
 Codex assisted with implementation, refactoring and tests. The browser suite caught a PDF.js cleanup error when closing a preview. The fix releases the loading task, and regression tests cover reopening a PDF, viewing the receipt and returning to the dashboard.
 
-Code0 activities are pending verification. No completed development tasks are attributed to Code0 yet.
+The [Code0 development log](docs/code0-experience.md) covers the architecture review and [interrupted order recovery](docs/orders.md#recover-an-interrupted-submission). It separates Code0's recommendations from the implementation and independent checks.
