@@ -68,6 +68,10 @@ Integration tests use a generated printpilot_dashboard_test_ database on the loc
 
 ## Live updates
 
+If a database lookup fails during subscription, PrintPilot retries after 0.5, 1 and 2 seconds. After that, select **Reconnect live updates** to try again. Invalid credentials stop automatic subscription retries. An ordinary network interruption uses Socket.IO's own reconnection behavior.
+
+Each successful connection triggers a fresh read. **Live updates on** indicates a connected socket. If a read fails or you suspect a missed update, use **Refresh** on the dashboard, **Retry loading order** in the dialog or **Check status** on a receipt.
+
 1. Leave the dashboard open with no filters and wait for **Live updates on**. Submit a sample PDF from a customer tab. Confirm the pending count increases without clicking **Refresh**.
 2. Place a second order in a separate tab. Reject only the first. Check that only its receipt displays the rejection reason and the second stays pending.
 3. Restart the development server with both tabs open. Check that the connection recovers and the views fetch current data. If WebSockets are blocked, use **Refresh** and **Check status**.

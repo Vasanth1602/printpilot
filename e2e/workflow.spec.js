@@ -81,8 +81,17 @@ test("customer and shopkeeper share a complete order lifecycle", async ({
     await expect(owner.getByLabel("Pending orders")).toHaveText("1");
     await screenshot(owner, "dashboard");
     const view = "View order " + number;
+    await owner.route(
+      "**/api/shopkeeper/orders/" + number,
+      (route) =>
+        route.fulfill({ status: 503, json: { error: "Temporary read error" } }),
+      { times: 1 },
+    );
     await click(owner, view);
+    await expect(owner.getByText(/Temporary read error/)).toBeVisible();
+    await click(owner, "Retry loading order");
     await expect(owner.getByLabel("Original PDF page 1")).toBeVisible();
+    await expect(owner.getByText(/Temporary read error/)).toHaveCount(0);
     await screenshot(owner, "review");
 
     await click(owner, "Approve order");
@@ -114,7 +123,9 @@ test("customer and shopkeeper share a complete order lifecycle", async ({
       data: { state: "uncertain" },
     });
     expect(report.status()).toBe(200);
-    await peer.close();
+    await click(peer, "Close order");
+    await click(peer, "Settings");
+    await expect(peer.getByLabel("Shop name")).toBeVisible();
     await expect(
       owner.getByRole("button", { name: "Clear for retry" }),
     ).toBeVisible();
@@ -144,6 +155,7 @@ test("customer and shopkeeper share a complete order lifecycle", async ({
     await expect(reference).toHaveText(number);
     await click(owner, "Sign out");
     await expect(owner.getByText("Signed out.")).toBeVisible();
+    await expect(peer.getByText(/Your session expired/)).toBeVisible();
   } finally {
     await ownerContext.close();
   }

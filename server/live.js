@@ -38,7 +38,9 @@ export function attachLiveOrders(server, app, { receiptsOnly = false } = {}) {
       } else return denied();
       next();
     } catch {
-      denied();
+      const error = new Error("Subscription temporarily unavailable");
+      error.data = { code: "LOOKUP_UNAVAILABLE" };
+      next(error);
     }
   });
 
@@ -60,6 +62,13 @@ export function attachLiveOrders(server, app, { receiptsOnly = false } = {}) {
     app.locals.phoneReceipts = io;
     return io;
   }
+
+  app.locals.disconnectSession = (id) => {
+    if (!id) return;
+    for (const socket of io.sockets.sockets.values()) {
+      if (socket.data.session?.sessionId === id) socket.disconnect(true);
+    }
+  };
 
   // Send only an invalidation. All data still comes from protected HTTP routes.
   app.locals.orderChanged = async ({ shop, tokenHash }) => {

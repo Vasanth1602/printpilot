@@ -117,8 +117,15 @@ authRoutes.post("/auth/login", limitAttempts, ...form, async (req, res) => {
     return res.status(401).json({ error: "Incorrect email or password." });
   }
   const sessionId = randomUUID();
-  owner.sessionId = sessionId;
-  await owner.save();
+  // Capture exactly the session replaced by this login, even during concurrent logins.
+  const previous = await Shopkeeper.findOneAndUpdate(
+    { _id: owner._id },
+    { $set: { sessionId } },
+    { returnDocument: "before" },
+  ).select("+sessionId");
+  if (!previous)
+    return res.status(401).json({ error: "Please sign in again." });
+  req.app.locals.disconnectSession?.(previous.sessionId);
   setSessionCookie(res, owner, sessionId);
   res.json({ user: publicOwner(owner) });
 });
@@ -131,12 +138,13 @@ authRoutes.post(
   "/auth/logout",
   ...form,
   requireShopkeeper,
-  async (_req, res) => {
+  async (req, res) => {
     const { Shopkeeper } = await database();
     await Shopkeeper.updateOne(
       { _id: res.locals.owner.id, sessionId: res.locals.sessionId },
       { $set: { sessionId: null } },
     );
+    req.app.locals.disconnectSession?.(res.locals.sessionId);
     clearSessionCookie(res);
     res.status(204).end();
   },

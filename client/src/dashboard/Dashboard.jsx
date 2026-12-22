@@ -190,7 +190,6 @@ export default function Dashboard({ owner, onSignedOut, logout }) {
   const [selected, setSelected] = useState("");
   const [signingOut, setSigningOut] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const live = useLiveOrders(setRefresh);
   const [updatedAt, setUpdatedAt] = useState(null);
   const pages = Math.max(1, Math.ceil((result?.count ?? 0) / limit));
 
@@ -202,9 +201,16 @@ export default function Dashboard({ owner, onSignedOut, logout }) {
     };
   }, [tab]);
 
+  // A socket revocation can arrive before this tab receives its logout response.
+  const logoutRequested = React.useRef(false);
   const expired = useCallback(() => {
-    onSignedOut("Your session expired. Please sign in again.");
+    onSignedOut(
+      logoutRequested.current
+        ? "Signed out."
+        : "Your session expired. Please sign in again.",
+    );
   }, [onSignedOut]);
+  const live = useLiveOrders(setRefresh, undefined, expired);
 
   useEffect(() => {
     if (tab === "settings") return;
@@ -254,13 +260,17 @@ export default function Dashboard({ owner, onSignedOut, logout }) {
   }
 
   async function signOut() {
+    logoutRequested.current = true;
     setSigningOut(true);
     try {
       await logout();
       onSignedOut("Signed out.");
     } catch (err) {
       if (err.status === 401) expired();
-      else setNotice("Sign out failed. Check the connection and try again.");
+      else {
+        logoutRequested.current = false;
+        setNotice("Sign out failed. Check the connection and try again.");
+      }
     } finally {
       setSigningOut(false);
     }
@@ -333,10 +343,13 @@ export default function Dashboard({ owner, onSignedOut, logout }) {
               {tab !== "settings" && (
                 <>
                   {" · "}
-                  <span>{live}</span>
+                  <span>{live.label}</span>
                 </>
               )}
             </p>
+            {live.retry && (
+              <button onClick={live.retry}>Reconnect live updates</button>
+            )}
           </div>
           {tab !== "settings" && (
             <button

@@ -41,3 +41,13 @@ Code0 did not edit files or execute tests in this activity. The two scenarios ab
 **Live verification.** In a separate Windows test with a synthetic PDF and two dashboard tabs, the first reservation returned 201 and the competing request returned 409. QZ Tray sent one job to Microsoft Print to PDF. The saved file passed the page marker, A4 and grayscale checks for pages 2–4. Both tabs showed the submission. Reloading and cancelling a reprint left exactly one submitted attempt and the order stayed approved. The customer receipt changed to ready only after the owner action.
 
 **Outcome.** The owner can review [print history and recovery options](dashboard.md#print-history-and-recovery) without changing the customer lifecycle. QZ acceptance cannot establish physical completion, so the owner still checks output before marking an order ready.
+
+## 4. Socket.IO reliability
+
+**Code0 contribution.** In a read-only review of commit `38bf80d`, Code0 traced a temporary subscription lookup failure to the same error path as invalid credentials. It also identified idle shopkeeper tabs that could miss logout and stale error messages after order details recovered. Codex assisted with implementation and testing.
+
+**Implementation.** The server marks temporary lookup failures so the client can retry three times before offering manual reconnection. Logout and login rotation disconnect sockets belonging to the replaced session. An owner tab checks its session even on Settings. Order details clear read errors independently of print and status errors.
+
+**Independent checks.** The [receipt tests](../e2e/receipt.spec.js) use real sockets with simulated lookup failures and mocked receipt reads. They check automatic recovery after one failure, the retry limit and retrieval of a changed status after manual reconnection. The [workflow test](../e2e/workflow.spec.js) injects a failed detail read and verifies that retry clears the error. It also checks logout with another tab on Settings. Repeating this test exposed a race between the disconnect and the logout response. The initiating tab now tracks its own logout request so it can show the correct message.
+
+**Outcome.** A brief lookup outage can recover without a reload. A connected socket can still miss an event, so the dashboard and receipt retain manual refresh controls.

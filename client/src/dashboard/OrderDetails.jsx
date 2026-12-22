@@ -250,6 +250,7 @@ export default function OrderDetails({
   const [stale, setStale] = useState(false);
   const printing = useRef(false);
   const [reload, setReload] = useState(0);
+  const [readError, setReadError] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -262,12 +263,14 @@ export default function OrderDetails({
     const controller = new AbortController();
     ordersApi("/" + reference, { signal: controller.signal })
       .then((result) => {
-        if (!controller.signal.aborted) setOrder(result);
+        if (controller.signal.aborted) return;
+        setOrder(result);
+        setReadError("");
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
         if (err.status === 401) onExpired();
-        else setError(err.message);
+        else setReadError(err.message);
       });
     return () => {
       controller.abort();
@@ -344,6 +347,14 @@ export default function OrderDetails({
         </button>
       </div>
       {error && <div role="alert">{error}</div>}
+      {readError && (
+        <div role="alert">
+          {readError}{" "}
+          <button onClick={() => setReload((n) => n + 1)}>
+            Retry loading order
+          </button>
+        </div>
+      )}
       {order ? (
         <div className="order-split">
           <PdfPreview order={order} onExpired={onExpired} />
@@ -355,7 +366,7 @@ export default function OrderDetails({
           />
         </div>
       ) : (
-        !error && <p className="dash-empty">Loading order…</p>
+        !readError && <p className="dash-empty">Loading order…</p>
       )}
     </dialog>
   );

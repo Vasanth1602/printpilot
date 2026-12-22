@@ -227,7 +227,9 @@ function Receipt({ token }) {
     setLoading(true);
     setError("");
     requestOrder(token, undefined, controller.signal)
-      .then(setOrder)
+      .then((result) => {
+        if (!controller.signal.aborted) setOrder(result);
+      })
       .catch((err) => {
         if (!controller.signal.aborted) setError(err.message);
       })
@@ -264,7 +266,10 @@ function Receipt({ token }) {
               </div>
               <h1>Order received</h1>
               <p className="reference">{order.orderNumber}</p>
-              <p>{live}</p>
+              <p>{live.label}</p>
+              {live.retry && (
+                <button onClick={live.retry}>Reconnect live updates</button>
+              )}
               {order.status === "REJECTED" && order.rejectionReason && (
                 <p role="alert">
                   Reason from the shop: {order.rejectionReason}

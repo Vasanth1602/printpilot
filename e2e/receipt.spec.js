@@ -1,6 +1,40 @@
 import { test, expect } from "@playwright/test";
 
 const key = "printpilot:pending-order";
+test("a single failed lookup recovers automatically", async ({ page }) => {
+  let connections = 0;
+  page.on("websocket", (socket) => {
+    if (socket.url().includes("/api/live")) connections++;
+  });
+  await page.route("**/api/orders/receipt", (route) =>
+    route.fulfill({ json: receipt }),
+  );
+  await page.goto("/#order/" + "e".repeat(64));
+  await expect(page.getByText("Live updates on")).toBeVisible();
+  expect(connections).toBe(2);
+});
+
+test("temporary subscription outage stops after three retries and manual reconnect catches up", async ({
+  page,
+}) => {
+  let connections = 0;
+  page.on("websocket", (socket) => {
+    if (socket.url().includes("/api/live")) connections++;
+  });
+  let status = "PENDING";
+  await page.route("**/api/orders/receipt", (route) =>
+    route.fulfill({ json: { ...receipt, status } }),
+  );
+  await page.goto("/#order/" + "f".repeat(64));
+  const retry = page.getByRole("button", { name: "Reconnect live updates" });
+  await expect(retry).toBeVisible({ timeout: 15000 });
+  expect(connections).toBe(4);
+  status = "APPROVED";
+  await retry.click();
+  await expect(page.getByText("Live updates on")).toBeVisible();
+  await expect(page.getByText("Approved by the shop")).toBeVisible();
+  expect(connections).toBe(5);
+});
 const saved = "a".repeat(64);
 const receipt = {
   orderNumber: "PP-123456ABCD",
